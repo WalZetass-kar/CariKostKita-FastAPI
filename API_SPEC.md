@@ -1,0 +1,94 @@
+# Spesifikasi REST API Awal
+
+**Catatan:** rancangan ini bukan klaim bahwa semua tabel/fitur sudah
+ada. Cocokkan dengan schema dan endpoint Laravel aktual sebelum
+implementasi.
+
+## Aturan
+
+-   Base URL ditentukan setelah deployment.
+-   Endpoint privat memakai `Authorization: Bearer <access_token>`.
+-   Jangan menaruh token dalam query string.
+-   Jangan mengembalikan record database mentah jika ada kolom internal.
+-   Semua tabel/kolom harus diverifikasi terlebih dahulu.
+
+## Health
+
+  ------------------------------------------------------------------------------
+  Method            Path                     Akses             Tujuan
+  ----------------- ------------------------ ----------------- -----------------
+  GET               `/health`                Publik            Status API tanpa
+                                                               detail internal
+
+  GET               `/health/dependencies`   Internal atau     Tes dependency
+                                             tidak             tanpa membocorkan
+                                             dipublikasikan    host/key
+  ------------------------------------------------------------------------------
+
+## Profil
+
+  Method   Path           Akses   Tujuan
+  -------- -------------- ------- ----------------------------------
+  GET      `/api/v1/me`   Login   Profil pengguna aktif
+  PATCH    `/api/v1/me`   Login   Ubah kolom profil yang diizinkan
+
+## Kost
+
+  --------------------------------------------------------------------------------------
+  Method            Path                             Akses             Tujuan
+  ----------------- -------------------------------- ----------------- -----------------
+  GET               `/api/v1/kost`                   Publik sesuai     Listing publik
+                                                     policy            dengan pagination
+
+  GET               `/api/v1/kost/{kost_id}`         Publik sesuai     Detail listing
+                                                     policy            
+
+  POST              `/api/v1/owner/kost`             Pemilik           Buat listing
+
+  PATCH             `/api/v1/owner/kost/{kost_id}`   Pemilik +         Ubah listing
+                                                     ownership         sendiri
+
+  GET               `/api/v1/owner/kost`             Pemilik           Listing milik
+                                                                       sendiri
+  --------------------------------------------------------------------------------------
+
+Filter dan status publikasi mengikuti kolom aktual. Jangan tampilkan
+listing pending jika aturan produk mensyaratkan approval.
+
+## Favorit
+
+-   `GET /api/v1/favorites`
+-   `POST /api/v1/favorites/{kost_id}`
+-   `DELETE /api/v1/favorites/{kost_id}`
+
+Semua data favorit harus terikat pada identitas terverifikasi.
+
+## Storage
+
+-   `POST /api/v1/storage/upload-url` --- hanya jika signed-upload flow
+    dipilih.
+-   `GET /api/v1/storage/read-url` --- hanya bila signed read URL
+    diperlukan.
+
+Bucket, MIME type, ukuran, path, dan masa berlaku ditentukan setelah
+audit project Storage B.
+
+## Admin
+
+Contoh kandidat jika didukung schema:
+`GET /api/v1/admin/owners/pending`,
+`POST /api/v1/admin/owners/{id}/approve`,
+`GET /api/v1/admin/kost/pending`, dan endpoint approval listing. Semua
+endpoint wajib memeriksa role admin dan mencatat aksi sensitif.
+
+## Error format
+
+``` json
+{
+  "detail": "Unable to retrieve data.",
+  "code": "DATA_UNAVAILABLE"
+}
+```
+
+Jangan mengembalikan stack trace, SQL, host, password, token, atau
+detail internal.
