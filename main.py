@@ -20,6 +20,7 @@ from app.config import get_settings
 from app.favorites import router as favorites_router
 from app.kosts import router as kost_router
 from app.portal import PORTAL_HTML
+from app.profiles import router as profile_router
 
 logger = logging.getLogger("carikostkita_api")
 
@@ -48,6 +49,7 @@ app.include_router(kost_router)
 app.include_router(favorites_router)
 app.include_router(auth_router)
 app.include_router(admin_auth_router)
+app.include_router(profile_router)
 
 
 def error_response(status_code: int, detail: str, code: str) -> JSONResponse:

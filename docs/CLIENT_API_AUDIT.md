@@ -2,7 +2,7 @@
 
 Tanggal audit: 2026-10-11
 Sumber: pemanggilan jaringan, repository, route handler, DTO, dan migrasi lokal yang ada di tiga folder proyek.
-Status API FastAPI setelah fase awal: health, landing settings/release, auth adapter, identitas, katalog kost publik, dan favorites. Endpoint Android lainnya dan semua endpoint Admin di bawah **belum tersedia** kecuali tercantum eksplisit di `/openapi.json`.
+Status API FastAPI: health, landing settings/release, auth adapter, identitas, profil sendiri, katalog kost publik, dan favorites. Endpoint Android lainnya dan semua endpoint Admin di bawah **belum tersedia** kecuali tercantum eksplisit di `/openapi.json`.
 
 ## Ringkasan
 
@@ -10,7 +10,7 @@ Status API FastAPI setelah fase awal: health, landing settings/release, auth ada
 | --- | --- | --- | --- |
 | Admin-Gue | Login, profil, sesi, dashboard/statistik, pencarian, CRUD kost/pemilik/pengguna, moderasi laporan, iklan, setting, akun admin, notifikasi, audit | Source masih Laravel API dan fallback `data/db.json`; FastAPI memiliki adapter auth yang belum dipakai source | Login/session API tersedia; migrasi data/role dan seluruh operasi admin masih perlu parity; jangan hapus fallback sebelum verifikasi |
 | Landing Page | Pengaturan publik dan URL rilis APK | FastAPI `/settings` dan `/latest-release`; nilai dapat dikonfigurasi lewat `PUBLIC_CONTACT_WHATSAPP` dan `PUBLIC_APK_URL` | Sudah terhubung pada source; verifikasi build/deploy landing tetap diperlukan |
-| CariKostKita Android | Auth, profil, kost, favorit, chat/pesan realtime, laporan, blokir, survei, ulasan, analytics, crash report, storage, RPC | Source auth kini memakai FastAPI; PostgREST/profile dan Storage/Realtime masih terhubung langsung | Android build belum dapat diverifikasi di lingkungan ini karena Android SDK tidak terpasang; CRUD/domain parity masih perlu adapter |
+| CariKostKita Android | Auth, profil, kost, favorit, chat/pesan realtime, laporan, blokir, survei, ulasan, analytics, crash report, storage, RPC | Source auth kini memakai FastAPI; endpoint profil tersedia tetapi source masih memakai PostgREST langsung; Storage/Realtime tetap langsung | Android build belum dapat diverifikasi di lingkungan ini karena Android SDK tidak terpasang; CRUD/domain parity masih perlu adapter |
 
 ## Admin-Gue
 

@@ -3,6 +3,7 @@ from fastapi.testclient import TestClient
 import app.kosts as kost_routes
 import app.auth_routes as auth_routes
 import app.admin_auth as admin_auth_routes
+import app.profiles as profile_routes
 from app.auth import AuthenticatedContext, get_authenticated_context
 from main import app
 
@@ -288,6 +289,73 @@ def test_admin_marketing_role_is_rejected_and_session_revoked(monkeypatch) -> No
     assert calls[-1] == ("POST", "logout", "test-session")
 
 
+def test_self_profile_uses_verified_identity_and_maps_real_schema_columns() -> None:
+    calls = []
+
+    class Query:
+        def __init__(self):
+            self.filters = []
+
+        def select(self, columns):
+            calls.append(("select", columns))
+            return self
+
+        def eq(self, column, value):
+            self.filters.append((column, value))
+            return self
+
+        def limit(self, _value):
+            return self
+
+        def execute(self):
+            calls.append(("filters", self.filters))
+            return type("Result", (), {"data": [{
+                "id": "user-1", "email": "u@example.test", "name": "U",
+                "role": "user", "no_hp": "0812", "phone": None,
+                "avatar_url": None, "bio": None, "is_active": True,
+                "verification_status": None, "auth_provider": "EMAIL", "created_at": None,
+            }]})()
+
+    context = AuthenticatedContext(
+        user={"id": "user-1", "email": "u@example.test"},
+        database=type("Database", (), {"table": lambda _self, _name: Query()})(),
+    )
+
+    result = profile_routes.read_my_profile(context)
+
+    assert result["data"]["nama"] == "U"
+    assert result["data"]["no_hp"] == "0812"
+    assert ("filters", [("id", "user-1")]) in calls
+
+
+def test_self_profile_update_allowlist_cannot_change_role() -> None:
+    calls = []
+
+    class Query:
+        def update(self, payload):
+            calls.append(payload)
+            return self
+        def eq(self, column, value):
+            calls.append((column, value))
+            return self
+        def select(self, _columns): return self
+        def limit(self, _value): return self
+        def execute(self):
+            return type("Result", (), {"data": [{
+                "id": "user-1", "email": "u@example.test", "name": "New",
+                "role": "user", "no_hp": None, "phone": None,
+            }]})()
+
+    context = AuthenticatedContext(
+        user={"id": "user-1"},
+        database=type("Database", (), {"table": lambda _self, _name: Query()})(),
+    )
+    result = profile_routes.update_my_profile(profile_routes.ProfileUpdate(nama="New"), context)
+
+    assert calls == [{"name": "New"}, ("id", "user-1")]
+    assert result["data"]["role"] == "user"
+
+
 def test_unknown_route_does_not_return_a_stack_trace() -> None:
     response = TestClient(app).get("/not-a-route")
 
@@ -318,3 +386,4 @@ def test_openapi_exposes_explicit_admin_auth_routes_only() -> None:
     assert paths["/api/v1/admin/auth/login"].keys() == {"post"}
     assert paths["/api/v1/admin/auth/user"].keys() == {"get"}
     assert paths["/api/v1/admin/auth/logout"].keys() == {"post"}
+    assert paths["/api/v1/me/profile"].keys() == {"get", "patch"}

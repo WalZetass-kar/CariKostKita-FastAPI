@@ -28,6 +28,12 @@ Kontrak yang benar-benar aktif dan terlihat di `/docs`:
   `developer`/`admin`/`moderator`; `developer` dipetakan ke `super_admin`.
   Role `marketing` sengaja ditolak karena belum ada di schema/migrasi tepercaya.
 
+`GET|PATCH /api/v1/me/profile` membaca atau mengubah profil sendiri melalui
+JWT terverifikasi dan RLS. Response memetakan kolom database `name` menjadi
+`nama` untuk kompatibilitas klien. Field yang dapat diubah hanya `nama`,
+`no_hp`, `bio`, dan `avatar_url`; role, status akun, dan verifikasi tidak bisa
+diubah melalui endpoint ini.
+
 Endpoint lain di bawah adalah rancangan, bukan endpoint aktif. Aplikasi jangan
 menggunakannya sampai implementasi dan verifikasi RLS selesai.
 
@@ -59,8 +65,9 @@ Android tersedia di [`docs/CLIENT_API_AUDIT.md`](docs/CLIENT_API_AUDIT.md).
 
   Method   Path           Akses   Tujuan
   -------- -------------- ------- ----------------------------------
-  GET      `/api/v1/me`   Login   Profil pengguna aktif
-  PATCH    `/api/v1/me`   Login   Ubah kolom profil yang diizinkan
+  GET      `/api/v1/me`          Login   Identitas auth terverifikasi
+  GET      `/api/v1/me/profile`  Login   Profil pengguna aktif sendiri
+  PATCH    `/api/v1/me/profile` Login   Ubah field profil yang diizinkan
 
 ## Kost
 
