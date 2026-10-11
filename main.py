@@ -19,8 +19,16 @@ logger = logging.getLogger("carikostkita_api")
 
 app = FastAPI(
     title="CariKostKita API",
-    version="0.1.0",
-    description="API backend CariKostKita. Business endpoints are enabled only after schema audit.",
+    version="0.2.0",
+    description=(
+        "FastAPI backend CariKostKita. Saat ini tersedia health check dan validasi "
+        "access token Supabase. Endpoint domain belum tersedia dan tidak boleh "
+        "diasumsikan aktif sampai tercantum di OpenAPI."
+    ),
+    openapi_tags=[
+        {"name": "health", "description": "Pemeriksaan ketersediaan layanan."},
+        {"name": "profile", "description": "Identitas pengguna dengan token Supabase tervalidasi."},
+    ],
     docs_url="/docs",
     redoc_url="/redoc",
     openapi_url="/openapi.json",
@@ -81,6 +89,12 @@ async def home() -> str:
     <article class="card"><div class="method">GET</div><h3><a href="/health"><code>/health</code></a></h3><p>Pemeriksaan status layanan tanpa kredensial.</p></article>
     <article class="card"><div class="method">GET</div><h3><a href="/docs"><code>/docs</code></a></h3><p>Dokumentasi OpenAPI interaktif untuk melihat dan mencoba endpoint.</p></article>
     <article class="card"><div class="method">GET · AUTH</div><h3><code>/api/v1/me</code></h3><p>Identitas pengguna dari access token Supabase yang tervalidasi.</p></article>
+  </section>
+  <section class="card" style="margin-top:14px" aria-labelledby="status-title">
+    <h2 id="status-title">Status integrasi</h2>
+    <p><strong style="color:var(--green)">Aktif:</strong> health check dan validasi identitas.</p>
+    <p><strong>Belum tersedia:</strong> data kost, dashboard admin, akun, chat, laporan, konfigurasi landing page, dan rilis APK. Jangan arahkan aplikasi produksi ke endpoint tersebut sebelum kontraknya muncul di dokumentasi.</p>
+    <p>Gunakan <a href="/openapi.json"><code>/openapi.json</code></a> untuk melihat kontrak mesin yang sama dengan Swagger UI.</p>
   </section>
   <div class="foot">CariKostKita API · HTTPS · OpenAPI</div>
 </main></body></html>"""

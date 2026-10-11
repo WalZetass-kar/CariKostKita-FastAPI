@@ -1,8 +1,19 @@
 # Spesifikasi REST API Awal
 
 **Catatan:** rancangan ini bukan klaim bahwa semua tabel/fitur sudah
-ada. Cocokkan dengan schema dan endpoint Laravel aktual sebelum
-implementasi.
+ada. Cocokkan dengan schema Supabase produksi dan perilaku aplikasi aktual
+sebelum implementasi.
+
+## Status implementasi saat ini
+
+Kontrak yang benar-benar aktif dan terlihat di `/docs`:
+
+- `GET /health` — publik, liveness layanan.
+- `GET /api/v1/me` — memerlukan `Authorization: Bearer <Supabase access token>`;
+  memverifikasi identitas melalui Supabase Auth.
+
+Endpoint lain di bawah adalah rancangan, bukan endpoint aktif. Aplikasi jangan
+menggunakannya sampai implementasi dan verifikasi RLS selesai.
 
 ## Aturan
 
