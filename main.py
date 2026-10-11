@@ -41,7 +41,7 @@ app = FastAPI(
         {"name": "auth", "description": "Adapter autentikasi Supabase yang dibatasi ke operasi eksplisit."},
         {"name": "kost", "description": "Katalog listing publik yang disetujui."},
         {"name": "favorites", "description": "Favorit pengguna terikat token dan RLS."},
-        {"name": "chats", "description": "Pembacaan chat dan pesan oleh peserta dengan RLS."},
+        {"name": "chats", "description": "Kontrak baca chat; dinonaktifkan sampai Auth UUID terpetakan aman ke ID numerik aplikasi."},
         {"name": "admin-auth", "description": "Login/session admin dengan role dari public.users."},
         {"name": "admin-kosts", "description": "Pembacaan data moderasi dengan role admin dan RLS Supabase."},
         {"name": "admin-users", "description": "Daftar pengguna admin baca-saja dengan role dan RLS Supabase."},

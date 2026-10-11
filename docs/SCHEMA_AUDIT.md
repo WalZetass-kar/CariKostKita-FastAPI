@@ -33,6 +33,8 @@ Schema di bawah sebagian berasal dari source/migrasi Android dan sebagian diperi
 - `chats`: kolom `id`, `kost_id`, `user_id`, `owner_id`, `created_at`, `last_message`, dan `last_message_at` berhasil divalidasi.
 - `messages`: kolom `id`, `chat_id`, `sender_id`, `message`, `is_read`, dan `created_at` berhasil divalidasi.
 - `chats.pencari_id`, `unread_pencari`, `unread_owner`, `nama_kost`, dan `thumbnail_url` tidak ada pada schema produksi yang diuji. Migrasi dan DTO Android mengasumsikan nama-nama tersebut, sehingga bukan kontrak produksi.
+- Filter nilai numerik diterima sedangkan UUID ditolak (`22P02`) untuk `users.id`, `kosts.id/owner_id`, `favorites.id/user_id/kost_id`, `chats.id/kost_id/user_id/owner_id`, `messages.id/chat_id/sender_id`, dan `reports.id/kost_id/reporter_id`. Kolom `users` kandidat `auth_user_id`, `auth_uid`, `auth_id`, `supabase_user_id`, `user_uuid`, dan `uuid` tidak ditemukan.
+- Artinya Supabase Auth UUID belum dapat dipetakan aman ke primary key numerik. Route profile/favorites/admin/chat yang membandingkan Auth UUID langsung ke ID domain tidak boleh dianggap terverifikasi hanya karena tes unit/mock lulus.
 - Query ini hanya memeriksa nama kolom dan memakai `limit(0)`; tidak ada isi chat/pesan yang dibaca. Status policy/trigger produksi belum diverifikasi.
 
 ## Auth dan role yang ditemukan

@@ -2,7 +2,7 @@
 
 Tanggal audit: 2026-10-12
 Sumber: pemanggilan jaringan, repository, route handler, DTO, dan migrasi lokal yang ada di tiga folder proyek.
-Status API FastAPI: health, landing settings/release, auth adapter, identitas, profil sendiri (read/provision/update), katalog kost publik, favorites, admin kost/pengguna read-only, serta chat/pesan read-only. Chat read endpoints sudah dideploy dan diverifikasi muncul di OpenAPI production; request tanpa token mengembalikan 401. Query dengan token peserta belum diuji; mutasi chat, realtime, serta fitur lain tetap belum tersedia kecuali tercantum eksplisit di `/openapi.json`.
+Status API FastAPI: health, landing settings/release, auth adapter, identitas, profil sendiri (read/provision/update), katalog kost publik, favorites, dan admin kost/pengguna read-only. Rute chat tampil di OpenAPI, tetapi request terautentikasi sengaja gagal-tertutup dengan `503 IDENTITY_MAPPING_REQUIRED`: ID tabel domain production numerik, tidak sejenis dengan UUID Supabase Auth. Jangan sambungkan klien chat sampai mapping dan RLS production diperbaiki serta diuji. Mutasi chat, realtime, serta fitur lain tetap belum tersedia kecuali tercantum eksplisit di `/openapi.json`.
 
 ## Ringkasan
 
@@ -10,7 +10,7 @@ Status API FastAPI: health, landing settings/release, auth adapter, identitas, p
 | --- | --- | --- | --- |
 | Admin-Gue | Login, profil, sesi, dashboard/statistik, pencarian, CRUD kost/pemilik/pengguna, moderasi laporan, iklan, setting, akun admin, notifikasi, audit | Source masih Laravel API dan fallback `data/db.json`; FastAPI menyediakan adapter auth serta baca kost/pengguna, belum dipakai source | Endpoint baca moderasi tersedia sebagai fase awal; BFF/data lain, mutasi, role mapping dan seluruh operasi admin masih perlu parity; jangan hapus fallback sebelum verifikasi |
 | Landing Page | Pengaturan publik dan URL rilis APK | FastAPI `/settings` dan `/latest-release`; nilai dapat dikonfigurasi lewat `PUBLIC_CONTACT_WHATSAPP` dan `PUBLIC_APK_URL` | Sudah terhubung pada source; verifikasi build/deploy landing tetap diperlukan |
-| CariKostKita Android | Auth, profil, kost, favorit, chat/pesan realtime, laporan, blokir, survei, ulasan, analytics, crash report, storage, RPC | Perubahan lokal mengarahkan Auth, bootstrap/edit/lookup profil sendiri, dan favorit ke FastAPI; chat saat ini masih memakai PostgREST langsung. FastAPI menyediakan adapter baca chat/pesan; tulis/realtime masih langsung | Perubahan klien belum dipush/dirilis; Android build belum dapat diverifikasi karena SDK tidak terpasang; query ber-token dan RLS perlu diuji sebelum integrasi chat |
+| CariKostKita Android | Auth, profil, kost, favorit, chat/pesan realtime, laporan, blokir, survei, ulasan, analytics, crash report, storage, RPC | Perubahan lokal sebelumnya mengarahkan Auth, bootstrap/edit/lookup profil sendiri, dan favorit ke FastAPI; chat masih memakai PostgREST langsung. Rute chat FastAPI fail-closed sampai identity bridge tersedia | Perubahan klien belum dipush/dirilis; Android build belum dapat diverifikasi karena SDK tidak terpasang; mapping ID dan RLS perlu diperbaiki sebelum integrasi |
 
 ## Admin-Gue
 
@@ -90,12 +90,12 @@ Tidak ditemukan kebutuhan API untuk konten statis lainnya. API perlu menyediakan
 - Storage privat `verification-docs`: upload dan signed-read untuk pemilik/staf; path dibatasi ke `{user_id}/...`.
 - Realtime WebSocket untuk perubahan `messages` dan `chats`; FastAPI/Vercel belum punya pengganti realtime. Polling REST bukan pengganti yang transparan.
 
-Fase baca chat FastAPI tersedia secara lokal pada `GET /api/v1/chats`,
-`GET /api/v1/chats/{chat_id}`, dan `GET /api/v1/chats/{chat_id}/messages`.
-Skema produksi menggunakan `chats.user_id` (bukan `pencari_id`) dan tidak
-menyediakan kolom unread/nama kost di tabel chat; response mempertahankan alias
-`pencari_id` hanya untuk DTO lama. Endpoint tulis dan migrasi klien menunggu
-verifikasi policy/trigger produksi dan build Android.
+Rute baca chat FastAPI tercantum di OpenAPI namun sementara menolak akses dengan
+`IDENTITY_MAPPING_REQUIRED`. ID domain runtime terbukti numerik (termasuk
+`chats.user_id`, `messages.sender_id`, dan `kosts.owner_id`), sementara Auth
+memberi UUID; migrasi lokal yang membandingkan kedua bentuk ID tidak cocok
+dengan tipe runtime. Semua operasi chat tetap di jalur lama sampai mapping dan
+policy RLS production yang benar tersedia.
 
 ### API eksternal yang bukan backend proyek
 
