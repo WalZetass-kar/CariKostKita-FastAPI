@@ -418,6 +418,14 @@ def test_me_rejects_missing_access_token() -> None:
     assert response.json()["detail"] == "Authentication required."
 
 
+def test_self_profile_requires_bearer_for_read_provision_and_update() -> None:
+    client = TestClient(app)
+
+    assert client.get("/api/v1/me/profile").status_code == 401
+    assert client.put("/api/v1/me/profile", json={"nama": "A"}).status_code == 401
+    assert client.patch("/api/v1/me/profile", json={"nama": "A"}).status_code == 401
+
+
 def test_developer_portal_shows_live_routes_and_migration_scope() -> None:
     response = TestClient(app).get("/")
 
