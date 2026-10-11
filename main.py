@@ -14,6 +14,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 
 from app.auth import get_current_user
+from app.portal import PORTAL_HTML
 
 logger = logging.getLogger("carikostkita_api")
 
@@ -66,9 +67,8 @@ async def favicon() -> RedirectResponse:
     return RedirectResponse(url="/favicon.svg", status_code=307)
 
 
-@app.get("/", include_in_schema=False, response_class=HTMLResponse)
-async def home() -> str:
-    """Small human-friendly landing page for this API service."""
+async def _legacy_home_markup() -> str:
+    """Previous portal markup kept temporarily for straightforward diff review."""
     return """<!doctype html>
 <html lang="id">
 <head>
@@ -105,6 +105,12 @@ async def home() -> str:
   </section>
   <div class="foot">CariKostKita API · HTTPS · OpenAPI</div>
 </main></body></html>"""
+
+
+@app.get("/", include_in_schema=False, response_class=HTMLResponse)
+async def home() -> HTMLResponse:
+    """Render the developer portal with live routes and client migration scope."""
+    return HTMLResponse(PORTAL_HTML)
 
 
 @app.get("/api/v1/me", tags=["profile"])

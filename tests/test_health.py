@@ -22,3 +22,13 @@ def test_me_rejects_missing_access_token() -> None:
 
     assert response.status_code == 401
     assert response.json()["detail"] == "Authentication required."
+
+
+def test_developer_portal_shows_live_routes_and_migration_scope() -> None:
+    response = TestClient(app).get("/")
+
+    assert response.status_code == 200
+    assert "DEVELOPER PORTAL" in response.text
+    assert "/api/v1/me" in response.text
+    assert "Cakupan tiga aplikasi" in response.text
+    assert "BELUM TERSEDIA" in response.text

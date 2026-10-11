@@ -15,6 +15,9 @@ Kontrak yang benar-benar aktif dan terlihat di `/docs`:
 Endpoint lain di bawah adalah rancangan, bukan endpoint aktif. Aplikasi jangan
 menggunakannya sampai implementasi dan verifikasi RLS selesai.
 
+Inventaris lengkap pemanggilan API pada Admin-Gue, Landing Page, dan aplikasi
+Android tersedia di [`docs/CLIENT_API_AUDIT.md`](docs/CLIENT_API_AUDIT.md).
+
 ## Aturan
 
 -   Base URL ditentukan setelah deployment.

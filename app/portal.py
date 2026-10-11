@@ -1,0 +1,102 @@
+"""Self-contained developer portal served from the FastAPI root route."""
+
+PORTAL_HTML = r"""<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f2f1eb">
+  <meta name="description" content="Portal developer CariKostKita API: kontrak aktif, contoh request, status layanan, dan peta migrasi klien.">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <title>Developer Portal — CariKostKita API</title>
+  <style>
+    :root{color-scheme:light;--paper:#f2f1eb;--surface:#fffefa;--ink:#202821;--muted:#657068;--line:#d9ddd4;--forest:#183329;--forest2:#24463a;--lime:#c5ef7c;--rust:#b85c3d;--blue:#9fc8f5;--mono:"SFMono-Regular",Consolas,"Liberation Mono",monospace;--sans:Inter,"IBM Plex Sans","Segoe UI",Arial,sans-serif}
+    *{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.55 var(--sans)}a{color:inherit;text-decoration:none}button,input{font:inherit}button,a,input{-webkit-tap-highlight-color:transparent}button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid #517a42;outline-offset:3px}
+    .wrap{width:min(1160px,calc(100% - 48px));margin:0 auto}.topbar{height:70px;border-bottom:1px solid #dfe1d8;background:rgba(255,254,250,.92)}.topbar-inner{height:100%;display:flex;align-items:center;justify-content:space-between}.brand{display:flex;align-items:center;gap:11px;font-weight:750;letter-spacing:-.025em}.brand-mark{width:34px;height:34px;border-radius:9px;background:var(--forest);display:grid;place-items:center;color:var(--lime);font:700 14px var(--mono)}.brand small{display:block;color:var(--muted);font:500 10px/1.2 var(--mono);letter-spacing:.05em;margin-top:2px}.nav{display:flex;align-items:center;gap:26px;color:#526057;font-size:13px}.nav a:hover{color:var(--forest)}.nav-cta{padding:9px 13px;border:1px solid var(--line);border-radius:5px;color:var(--forest);font-weight:650}
+    .hero{background:var(--forest);color:#f6f5ed;position:relative;overflow:hidden}.hero:after{content:"";position:absolute;right:-170px;top:-260px;width:620px;height:620px;border:1px solid rgba(197,239,124,.12);border-radius:50%;box-shadow:0 0 0 70px rgba(197,239,124,.025),0 0 0 140px rgba(197,239,124,.02);pointer-events:none}.hero-inner{position:relative;z-index:1;display:grid;grid-template-columns:1.12fr .88fr;gap:64px;align-items:center;min-height:390px;padding:54px 0 58px}.kicker{display:flex;align-items:center;gap:9px;color:var(--lime);font:600 11px var(--mono);letter-spacing:.12em;text-transform:uppercase}.kicker:before{content:"";width:20px;height:1px;background:var(--lime)}h1{font-size:clamp(39px,5vw,60px);line-height:1.02;letter-spacing:-.06em;font-weight:650;margin:20px 0 16px;max-width:620px}.hero-copy{color:#c6d0c8;max-width:520px;margin:0;font-size:16px}.hero-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:27px}.button{min-height:44px;padding:0 15px;border-radius:5px;border:1px solid transparent;display:inline-flex;align-items:center;justify-content:center;gap:9px;font-size:13px;font-weight:700;transition:background .18s,color .18s,border-color .18s}.button-primary{background:var(--lime);color:#18271e}.button-primary:hover{background:#d5f59d}.button-quiet{border-color:#607266;color:#f5f5ed}.button-quiet:hover{background:#274438}
+    .terminal{border:1px solid #476052;background:#10271f;border-radius:7px;overflow:hidden;box-shadow:0 24px 64px rgba(6,20,14,.2)}.terminal-head{height:42px;padding:0 15px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #304a3d;color:#a8b7ad;font:11px var(--mono)}.terminal-dots{display:flex;gap:5px}.terminal-dots i{width:7px;height:7px;border-radius:50%;background:#60796a}.terminal-body{padding:20px 18px 22px;font:12px/1.8 var(--mono);color:#d4ded5;white-space:pre-wrap;word-break:break-word}.t-dim{color:#92a296}.t-lime{color:var(--lime)}.t-blue{color:#a9c9ee}
+    .status-strip{background:var(--surface);border-bottom:1px solid var(--line)}.status-inner{min-height:67px;display:flex;align-items:center;justify-content:space-between;gap:18px}.live{display:flex;align-items:center;gap:9px;font-size:13px;font-weight:700}.live-dot{width:8px;height:8px;background:#748276;border-radius:50%;box-shadow:0 0 0 4px #e8ece5}.status-note{color:var(--muted);font-size:12px}.status-links{display:flex;gap:18px;font:11px var(--mono);color:#526258}.status-links a:hover{text-decoration:underline}
+    .main{padding:55px 0 72px}.section-head{display:flex;align-items:end;justify-content:space-between;gap:20px;margin-bottom:20px}.overline{font:600 10px var(--mono);letter-spacing:.12em;color:#69766d;text-transform:uppercase}.section-head h2{font-size:26px;letter-spacing:-.04em;line-height:1.1;margin:8px 0 0;font-weight:650}.section-desc{margin:7px 0 0;color:var(--muted);font-size:13px;max-width:640px}.search{width:min(300px,100%);height:40px;padding:0 12px;border:1px solid #cdd3ca;background:var(--surface);border-radius:5px;color:var(--ink);font-size:12px}.search::placeholder{color:#818a82}.endpoint-layout{display:grid;grid-template-columns:1fr 330px;gap:18px;align-items:start}.endpoint-list{border-top:1px solid #aeb7ae}.endpoint-row{display:grid;grid-template-columns:70px minmax(0,1fr) auto;align-items:center;gap:15px;min-height:72px;padding:13px 13px 13px 0;border-bottom:1px solid var(--line);transition:background .15s}.endpoint-row:hover{background:rgba(255,254,250,.65)}.method{width:52px;text-align:center;padding:5px 0;border-radius:3px;background:#e7f0e4;color:#356344;font:700 10px var(--mono);letter-spacing:.03em}.path{font:600 13px var(--mono);color:#22372c}.endpoint-desc{display:block;color:var(--muted);font-size:12px;margin-top:3px}.access{font:10px var(--mono);color:#7a847c;white-space:nowrap}.side-panel{background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:19px}.side-panel h3{font-size:14px;letter-spacing:-.02em;margin:0 0 7px}.side-panel p{font-size:12px;color:var(--muted);margin:0 0 14px}.base-url{display:flex;align-items:center;justify-content:space-between;gap:10px;background:#f1f2ec;border:1px solid #e1e4dc;padding:9px 10px;border-radius:4px;font:11px var(--mono);color:#33433a;overflow:hidden}.base-url code{overflow-wrap:anywhere}.copy{flex:none;border:0;background:none;color:#416849;font-size:11px;font-weight:700;cursor:pointer;padding:4px}.copy:hover{text-decoration:underline}.snippet{background:#1b2922;color:#dce4dc;border-radius:4px;padding:13px 12px;margin-top:10px;font:10px/1.7 var(--mono);overflow:auto;white-space:pre}.snippet .cmd{color:var(--lime)}.snippet .token{color:#a8cafa}.text-link{display:inline-flex;align-items:center;gap:6px;color:#3e6847;font-size:12px;font-weight:700;margin-top:12px}.text-link:hover{text-decoration:underline}
+    .scope{margin-top:58px}.scope-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-top:1px solid #aeb7ae;border-bottom:1px solid var(--line)}.scope-card{padding:20px 20px 22px 0;min-height:180px}.scope-card+.scope-card{border-left:1px solid var(--line);padding-left:20px}.scope-title{display:flex;align-items:center;justify-content:space-between;gap:10px}.scope-title h3{font-size:15px;letter-spacing:-.02em;margin:0}.badge{padding:4px 7px;border:1px solid #ddc7bc;background:#f7eae3;color:#914d37;border-radius:3px;font:9px var(--mono);white-space:nowrap}.scope-card p{color:var(--muted);font-size:12px;line-height:1.6;margin:10px 0 13px}.scope-tags{display:flex;flex-wrap:wrap;gap:5px}.scope-tags span{padding:4px 6px;background:#e8e9e1;border-radius:3px;color:#536056;font:10px var(--mono)}.scope-note{margin-top:15px;padding:13px 15px;border-left:3px solid #c88460;background:#f7eae3;color:#694b3e;font-size:12px}.empty{display:none;padding:24px 0;color:var(--muted);font-size:13px}
+    .footer{border-top:1px solid var(--line);padding:18px 0 30px;color:#737c74;font-size:11px}.footer-inner{display:flex;align-items:center;justify-content:space-between;gap:20px}.footer-links{display:flex;gap:16px;font-family:var(--mono)}.footer a:hover{color:var(--forest)}.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}.empty{padding:24px 0;color:var(--muted);font-size:13px}[hidden]{display:none!important}
+    @media(max-width:820px){.hero-inner{grid-template-columns:1fr;gap:28px;padding:44px 0}.hero-inner .terminal{max-width:560px}.endpoint-layout{grid-template-columns:1fr}.side-panel{max-width:none}.scope-grid{grid-template-columns:1fr}.scope-card{min-height:0;padding:18px 0}.scope-card+.scope-card{border-left:0;border-top:1px solid var(--line);padding-left:0}.nav{gap:15px}}
+    @media(max-width:560px){.wrap{width:min(100% - 32px,1160px)}.topbar{height:62px}.nav a:not(.nav-cta){display:none}.hero-inner{min-height:0;padding:38px 0 40px}h1{font-size:42px}.hero-copy{font-size:14px}.hero-actions .button{flex:1}.status-inner{align-items:flex-start;flex-direction:column;padding:15px 0;gap:9px}.status-links{gap:13px;flex-wrap:wrap}.main{padding:40px 0 52px}.section-head{align-items:stretch;flex-direction:column}.section-head h2{font-size:24px}.search{width:100%}.endpoint-row{grid-template-columns:54px minmax(0,1fr);gap:9px;padding-right:3px}.access{grid-column:2}.path{font-size:11px;overflow-wrap:anywhere}.endpoint-desc{font-size:11px}.footer-inner{align-items:flex-start;flex-direction:column}.terminal-body{font-size:10px}}
+    @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*::before,*::after{transition-duration:.01ms!important;animation-duration:.01ms!important;animation-iteration-count:1!important}}
+  </style>
+  <style>.empty:not([hidden]){display:block}</style>
+</head>
+<body>
+  <header class="topbar"><div class="wrap topbar-inner">
+    <a class="brand" href="/" aria-label="CariKostKita API, beranda"><span class="brand-mark">CK</span><span>CariKostKita<small>DEVELOPER PORTAL</small></span></a>
+    <nav class="nav" aria-label="Navigasi utama"><a href="#endpoints">Endpoint</a><a href="#coverage">Cakupan klien</a><a class="nav-cta" href="/docs">Swagger UI &#8599;</a></nav>
+  </div></header>
+  <section class="hero"><div class="wrap hero-inner">
+    <div><div class="kicker">API PLATFORM <span class="t-dim">/</span> v0.2.0</div>
+      <h1>Satu pintu untuk layanan CariKostKita.</h1>
+      <p class="hero-copy">Portal developer untuk memeriksa kontrak aktif, mencoba request, dan melihat kesiapan migrasi Android, dashboard admin, dan landing page.</p>
+      <div class="hero-actions"><a class="button button-primary" href="/docs">Jelajahi endpoint <span aria-hidden="true">&#8594;</span></a><a class="button button-quiet" href="/openapi.json">Lihat OpenAPI JSON</a></div>
+    </div>
+    <div class="terminal" aria-label="Contoh request API"><div class="terminal-head"><span>QUICK START</span><span class="terminal-dots" aria-hidden="true"><i></i><i></i><i></i></span></div>
+      <div class="terminal-body"><span class="t-dim"># cek API aktif</span>
+<span class="t-lime">GET</span> <span class="t-blue">/health</span>
+
+<span class="t-dim"># profil memerlukan access token Supabase</span>
+<span class="t-lime">GET</span> <span class="t-blue">/api/v1/me</span>
+Authorization: Bearer <span class="t-dim">&lt;access_token&gt;</span>
+
+<span class="t-dim"># dokumentasi interaktif</span>
+<span class="t-blue">/docs</span></div>
+    </div>
+  </div></section>
+  <section class="status-strip" aria-label="Status layanan"><div class="wrap status-inner">
+    <div class="live"><span id="live-dot" class="live-dot" aria-hidden="true"></span><span id="live-label" role="status">Memeriksa status API...</span><span class="status-note">&#183; Liveness check</span></div>
+    <div class="status-links"><a href="/health">/health</a><a href="/docs">/docs</a><a href="/redoc">/redoc</a><a href="/openapi.json">/openapi.json</a></div>
+  </div></section>
+  <main class="wrap main">
+    <section id="endpoints" aria-labelledby="endpoint-heading">
+      <div class="section-head"><div><div class="overline">KONTRAK API</div><h2 id="endpoint-heading">Endpoint yang bisa dipakai</h2><p class="section-desc">Hanya route yang benar-benar terdaftar di OpenAPI ditandai aktif. Gunakan Swagger UI untuk skema request dan response.</p></div>
+        <label><span class="sr-only">Cari endpoint atau fungsi</span><input id="endpoint-search" class="search" type="search" placeholder="Cari endpoint atau fungsi..." autocomplete="off"></label>
+      </div>
+      <div class="endpoint-layout"><div id="endpoint-list" class="endpoint-list">
+        <a class="endpoint-row" data-search="get health status liveness publik" href="/health"><span class="method">GET</span><span><span class="path">/health</span><span class="endpoint-desc">Status layanan; tidak memerlukan autentikasi.</span></span><span class="access">PUBLIK</span></a>
+        <a class="endpoint-row" data-search="get api v1 me profile auth token supabase identity" href="/docs#/profile/read_current_user_api_v1_me_get"><span class="method">GET</span><span><span class="path">/api/v1/me</span><span class="endpoint-desc">Validasi access token dan kembalikan identitas terverifikasi.</span></span><span class="access">BEARER AUTH</span></a>
+        <p id="no-results" class="empty" hidden>Tidak ada endpoint atau fitur yang cocok.</p>
+      </div>
+      <aside class="side-panel"><h3>Mulai integrasi</h3><p>Base URL production. Gunakan access token Supabase hanya pada endpoint yang meminta autentikasi.</p>
+        <div class="base-url"><code id="base-url">https://carikostkitafastapi.vercel.app</code><button class="copy" id="copy-base" type="button" aria-label="Salin base URL">SALIN</button></div>
+        <pre class="snippet"><span class="cmd">curl</span> -H <span class="token">"Authorization: Bearer $TOKEN"</span> \
+  https://carikostkitafastapi.vercel.app/api/v1/me</pre>
+        <a class="text-link" href="/docs">Buka Swagger UI <span aria-hidden="true">&#8594;</span></a>
+      </aside></div>
+    </section>
+    <section id="coverage" class="scope" aria-labelledby="coverage-heading">
+      <div class="section-head"><div><div class="overline">PETA MIGRASI</div><h2 id="coverage-heading">Cakupan tiga aplikasi</h2><p class="section-desc">Fitur berikut ditemukan di source code. Semuanya masih memerlukan endpoint domain; belum ditandai sebagai API aktif.</p></div></div>
+      <div class="scope-grid">
+        <article class="scope-card" data-search="android auth kost favorite chat message report survey review storage realtime analytics"><div class="scope-title"><h3>01 / Android</h3><span class="badge">BELUM TERSEDIA</span></div><p>Auth &amp; profil, katalog kost, favorit, chat/pesan realtime, laporan, blokir, survei, ulasan, analytics, crash report, storage, dan RPC.</p><div class="scope-tags"><span>AUTH</span><span>KOST</span><span>CHAT</span><span>STORAGE</span><span>REALTIME</span></div></article>
+        <article class="scope-card" data-search="admin dashboard stats search users owners kost report ads setting notification audit session"><div class="scope-title"><h3>02 / Admin-Gue</h3><span class="badge">BELUM TERSEDIA</span></div><p>Dashboard/statistik, pencarian, moderasi kost/pemilik/pengguna/laporan, iklan, pengaturan, akun admin, notifikasi, sesi, dan audit.</p><div class="scope-tags"><span>ADMIN</span><span>MODERASI</span><span>ADS</span><span>REPORTS</span></div></article>
+        <article class="scope-card" data-search="landing website settings latest release apk whatsapp public configuration"><div class="scope-title"><h3>03 / Landing Page</h3><span class="badge">BELUM TERSEDIA</span></div><p>Konfigurasi publik kontak WhatsApp dan informasi rilis terbaru beserta URL APK.</p><div class="scope-tags"><span>SETTINGS</span><span>RELEASE</span><span>PUBLIC</span></div></article>
+      </div>
+      <div class="scope-note"><strong>Catatan:</strong> Android kini memanggil Supabase langsung (Auth, PostgREST, Storage, Realtime); Admin memakai Laravel dan fallback `db.json`. Memindahkan URL saja tidak cukup: kontrak domain, role/data mapping, policy, dan adapter klien masih perlu dibuat.</div>
+    </section>
+  </main>
+  <footer class="footer"><div class="wrap footer-inner"><span>CariKostKita API <span aria-hidden="true">&#183;</span> Kontrak aktif: 2 endpoint</span><div class="footer-links"><a href="/docs">Swagger</a><a href="/redoc">ReDoc</a><a href="/openapi.json">OpenAPI</a></div></div></footer>
+  <script>
+    const label = document.getElementById('live-label');
+    fetch('/health', { cache: 'no-store' }).then((r) => { if (!r.ok) throw new Error('down'); return r.json(); })
+      .then(() => { label.textContent = 'API online'; })
+      .catch(() => { label.textContent = 'Status API tidak dapat diperiksa'; document.getElementById('live-dot').style.background = '#b85c3d'; });
+    document.getElementById('copy-base').addEventListener('click', async () => {
+      const button = document.getElementById('copy-base');
+      try { await navigator.clipboard.writeText(document.getElementById('base-url').textContent); button.textContent = 'TERSALIN'; }
+      catch { button.textContent = 'SALIN MANUAL'; }
+      window.setTimeout(() => { button.textContent = 'SALIN'; }, 1800);
+    });
+    document.getElementById('endpoint-search').addEventListener('input', (event) => {
+      const query = event.target.value.trim().toLowerCase();
+      const items = [...document.querySelectorAll('.endpoint-row, .scope-card')];
+      items.forEach((item) => { item.hidden = query.length > 0 && !(item.dataset.search || '').includes(query); });
+      const matches = items.some((item) => !item.hidden);
+      document.getElementById('no-results').hidden = query.length === 0 || matches;
+    });
+  </script>
+</body></html>"""
