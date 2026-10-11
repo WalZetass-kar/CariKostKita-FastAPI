@@ -5,6 +5,7 @@ from pydantic import ValidationError
 import app.kosts as kost_routes
 import app.auth_routes as auth_routes
 import app.admin_auth as admin_auth_routes
+import app.admin_kosts as admin_kost_routes
 import app.profiles as profile_routes
 from app.auth import AuthenticatedContext, get_authenticated_context
 from main import app
@@ -336,6 +337,76 @@ def test_admin_marketing_role_is_rejected_and_session_revoked(monkeypatch) -> No
     assert calls[-1] == ("POST", "logout", "test-session")
 
 
+def test_admin_kost_listing_requires_admin_role_and_keeps_rls_context() -> None:
+    calls = []
+
+    class Query:
+        def __init__(self, table):
+            self.table = table
+            self.filters = []
+        def select(self, _columns): return self
+        def eq(self, column, value):
+            self.filters.append((column, value))
+            calls.append((self.table, "eq", column, value))
+            return self
+        def ilike(self, column, value):
+            self.filters.append((column, value))
+            calls.append((self.table, "ilike", column, value))
+            return self
+        def order(self, *_args, **_kwargs): return self
+        def range(self, *_args): return self
+        def limit(self, *_args): return self
+        def execute(self):
+            if self.table == "users":
+                return type("Result", (), {"data": [{
+                    "id": "admin-1", "email": "a@example.test", "name": "A",
+                    "role": "admin", "is_active": True,
+                }]})()
+            return type("Result", (), {"data": [{"id": "kost-1"}, {"id": "kost-2"}]})()
+
+    context = AuthenticatedContext(
+        user={"id": "admin-1"},
+        database=type("Database", (), {"table": lambda _self, name: Query(name)})(),
+    )
+    app.dependency_overrides[get_authenticated_context] = lambda: context
+    try:
+        response = TestClient(app).get(
+            "/api/v1/admin/kosts?verification_status=PENDING&q=Melati&page_size=1"
+        )
+    finally:
+        app.dependency_overrides.pop(get_authenticated_context, None)
+
+    assert response.status_code == 200
+    assert response.json()["pagination"]["has_more"] is True
+    assert ("users", "eq", "id", "admin-1") in calls
+    assert ("kosts", "eq", "verification_status", "PENDING") in calls
+    assert any(call[0:3] == ("kosts", "ilike", "name") for call in calls)
+
+
+def test_admin_kost_listing_rejects_non_admin_role() -> None:
+    class Query:
+        def select(self, *_args): return self
+        def eq(self, *_args): return self
+        def limit(self, *_args): return self
+        def execute(self):
+            return type("Result", (), {"data": [{
+                "id": "user-1", "email": "u@example.test", "name": "U",
+                "role": "user", "is_active": True,
+            }]})()
+
+    context = AuthenticatedContext(
+        user={"id": "user-1"},
+        database=type("Database", (), {"table": lambda _self, _name: Query()})(),
+    )
+    app.dependency_overrides[get_authenticated_context] = lambda: context
+    try:
+        response = TestClient(app).get("/api/v1/admin/kosts")
+    finally:
+        app.dependency_overrides.pop(get_authenticated_context, None)
+
+    assert response.status_code == 403
+
+
 def test_self_profile_uses_verified_identity_and_maps_real_schema_columns() -> None:
     calls = []
 
@@ -493,3 +564,5 @@ def test_openapi_exposes_explicit_admin_auth_routes_only() -> None:
     assert paths["/api/v1/admin/auth/logout"].keys() == {"post"}
     assert paths["/api/v1/me/profile"].keys() == {"get", "put", "patch"}
     assert paths["/api/v1/favorites/{kost_id}"].keys() == {"get", "post", "delete"}
+    assert paths["/api/v1/admin/kosts"].keys() == {"get"}
+    assert paths["/api/v1/admin/kosts/{kost_id}"].keys() == {"get"}

@@ -42,6 +42,12 @@ pengguna aktif; identitas berasal dari bearer token, bukan `user_id` klien.
 Endpoint lain di bawah adalah rancangan, bukan endpoint aktif. Aplikasi jangan
 menggunakannya sampai implementasi dan verifikasi RLS selesai.
 
+Admin read-only awal tersedia pada `GET /api/v1/admin/kosts` dan
+`GET /api/v1/admin/kosts/{kost_id}`. Keduanya memerlukan role aktif
+`developer`/`admin`/`moderator`, lalu query database tetap memakai JWT pengguna
+dan mengikuti RLS. Respons memakai kolom schema `kosts` aktual; endpoint ini
+belum menggantikan seluruh kontrak BFF Admin-Gue.
+
 Inventaris lengkap pemanggilan API pada Admin-Gue, Landing Page, dan aplikasi
 Android tersedia di [`docs/CLIENT_API_AUDIT.md`](docs/CLIENT_API_AUDIT.md).
 

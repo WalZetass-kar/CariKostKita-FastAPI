@@ -16,6 +16,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Resp
 from app.auth import get_current_user
 from app.auth_routes import router as auth_router
 from app.admin_auth import router as admin_auth_router
+from app.admin_kosts import router as admin_kosts_router
 from app.config import get_settings
 from app.favorites import router as favorites_router
 from app.kosts import router as kost_router
@@ -39,6 +40,7 @@ app = FastAPI(
         {"name": "kost", "description": "Katalog listing publik yang disetujui."},
         {"name": "favorites", "description": "Favorit pengguna terikat token dan RLS."},
         {"name": "admin-auth", "description": "Login/session admin dengan role dari public.users."},
+        {"name": "admin-kosts", "description": "Pembacaan data moderasi dengan role admin dan RLS Supabase."},
         {"name": "profile", "description": "Identitas pengguna dengan token Supabase tervalidasi."},
     ],
     docs_url="/docs",
@@ -49,6 +51,7 @@ app.include_router(kost_router)
 app.include_router(favorites_router)
 app.include_router(auth_router)
 app.include_router(admin_auth_router)
+app.include_router(admin_kosts_router)
 app.include_router(profile_router)
 
 

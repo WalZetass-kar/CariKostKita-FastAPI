@@ -54,6 +54,15 @@ def _admin_profile(context: AuthenticatedContext) -> dict[str, Any]:
     }
 
 
+def get_admin_context(
+    context: AuthenticatedContext = Depends(get_authenticated_context),
+) -> AuthenticatedContext:
+    """Require a trusted, active admin profile before any admin data operation."""
+
+    _admin_profile(context)
+    return context
+
+
 @router.post("/login")
 async def admin_login(credentials: Credentials) -> Response:
     result = await _provider_request(
