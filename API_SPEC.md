@@ -36,6 +36,9 @@ memasang role awal `user`. Response memetakan kolom database `name` menjadi
 `no_hp`, `bio`, dan `avatar_url`; role, status akun, dan verifikasi tidak bisa
 diubah melalui endpoint ini.
 
+`GET /api/v1/favorites/{kost_id}` juga tersedia untuk mengecek satu favorit
+pengguna aktif; identitas berasal dari bearer token, bukan `user_id` klien.
+
 Endpoint lain di bawah adalah rancangan, bukan endpoint aktif. Aplikasi jangan
 menggunakannya sampai implementasi dan verifikasi RLS selesai.
 

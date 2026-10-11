@@ -153,12 +153,57 @@ def test_favorites_are_always_scoped_to_verified_user() -> None:
     app.dependency_overrides[get_authenticated_context] = lambda: context
     try:
         response = TestClient(app).get("/api/v1/favorites")
+        detail_response = TestClient(app).get("/api/v1/favorites/kost-1")
     finally:
         app.dependency_overrides.pop(get_authenticated_context, None)
 
     assert response.status_code == 200
+    assert detail_response.status_code == 200
     assert response.json()["data"][0]["user_id"] == "verified-user"
     assert ("favorites", "eq", ("user_id", "verified-user"), {}) in calls
+    assert ("favorites", "eq", ("kost_id", "kost-1"), {}) in calls
+
+
+def test_adding_favorite_uses_verified_user_not_request_body() -> None:
+    inserted = []
+
+    class Query:
+        def __init__(self, table):
+            self.table = table
+            self.payload = None
+            self.filters = {}
+        def __getattr__(self, method):
+            def apply(*args, **_kwargs):
+                if method == "insert": self.payload = args[0]
+                if method == "eq": self.filters[args[0]] = args[1]
+                return self
+            return apply
+        def execute(self):
+            if self.table == "kosts":
+                return type("Result", (), {"data": [{"id": "kost-1"}]})()
+            if self.payload is not None:
+                inserted.append(self.payload)
+                return type("Result", (), {"data": [{
+                    **self.payload, "id": "fav-1", "created_at": "now",
+                }]})()
+            if self.filters.get("kost_id"):
+                return type("Result", (), {"data": []})()
+            return type("Result", (), {"data": []})()
+
+    context = AuthenticatedContext(
+        user={"id": "verified-user"},
+        database=type("Database", (), {"table": lambda _self, table: Query(table)})(),
+    )
+    app.dependency_overrides[get_authenticated_context] = lambda: context
+    try:
+        response = TestClient(app).post(
+            "/api/v1/favorites/kost-1", json={"user_id": "attacker"}
+        )
+    finally:
+        app.dependency_overrides.pop(get_authenticated_context, None)
+
+    assert response.status_code == 201
+    assert inserted == [{"user_id": "verified-user", "kost_id": "kost-1"}]
 
 
 def test_auth_login_uses_explicit_fastapi_route(monkeypatch) -> None:
@@ -426,6 +471,10 @@ def test_self_profile_requires_bearer_for_read_provision_and_update() -> None:
     assert client.patch("/api/v1/me/profile", json={"nama": "A"}).status_code == 401
 
 
+def test_favorite_detail_requires_bearer() -> None:
+    assert TestClient(app).get("/api/v1/favorites/kost-1").status_code == 401
+
+
 def test_developer_portal_shows_live_routes_and_migration_scope() -> None:
     response = TestClient(app).get("/")
 
@@ -443,3 +492,4 @@ def test_openapi_exposes_explicit_admin_auth_routes_only() -> None:
     assert paths["/api/v1/admin/auth/user"].keys() == {"get"}
     assert paths["/api/v1/admin/auth/logout"].keys() == {"post"}
     assert paths["/api/v1/me/profile"].keys() == {"get", "put", "patch"}
+    assert paths["/api/v1/favorites/{kost_id}"].keys() == {"get", "post", "delete"}

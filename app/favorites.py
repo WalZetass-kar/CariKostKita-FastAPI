@@ -78,6 +78,8 @@ def add_favorite(
         result = (
             context.database.table("favorites")
             .insert({"user_id": context.user["id"], "kost_id": kost_id})
+            .select("id,user_id,kost_id,created_at")
+            .limit(1)
             .execute()
         )
         rows = result.data or []
@@ -88,6 +90,31 @@ def add_favorite(
 
     if not rows:
         raise _database_unavailable()
+    return {"data": rows[0]}
+
+
+@router.get("/{kost_id}")
+def read_favorite(
+    kost_id: str,
+    context: AuthenticatedContext = Depends(get_authenticated_context),
+) -> dict[str, Any]:
+    """Check one favorite without accepting a caller-supplied user ID."""
+
+    try:
+        rows = (
+            context.database.table("favorites")
+            .select("id,user_id,kost_id,created_at")
+            .eq("user_id", context.user["id"])
+            .eq("kost_id", kost_id)
+            .limit(1)
+            .execute()
+            .data
+            or []
+        )
+    except Exception as exc:
+        raise _database_unavailable() from exc
+    if not rows:
+        raise HTTPException(status_code=404, detail="Favorite not found.")
     return {"data": rows[0]}
 
 
