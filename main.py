@@ -11,7 +11,7 @@ from typing import Any
 
 from fastapi import Depends, FastAPI, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 
 from app.auth import get_current_user
 
@@ -60,6 +60,12 @@ async def health() -> dict[str, Any]:
     return {"status": "ok", "service": "carikostkita-api"}
 
 
+@app.get("/favicon.ico", include_in_schema=False)
+async def favicon() -> RedirectResponse:
+    """Serve the static brand icon without requiring a favicon binary."""
+    return RedirectResponse(url="/favicon.svg", status_code=307)
+
+
 @app.get("/", include_in_schema=False, response_class=HTMLResponse)
 async def home() -> str:
     """Small human-friendly landing page for this API service."""
@@ -68,6 +74,7 @@ async def home() -> str:
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#101a16">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
   <title>CariKostKita API</title>
   <style>
     :root{color-scheme:dark;--bg:#101a16;--panel:#17231e;--line:#304239;--text:#f2f7f3;--muted:#aab9af;--green:#b8ef72;--blue:#9bc8ff}
