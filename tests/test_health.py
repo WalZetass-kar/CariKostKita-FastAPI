@@ -150,7 +150,7 @@ def test_favorites_are_always_scoped_to_verified_user() -> None:
 
     context = AuthenticatedContext(
         user={"id": "verified-user", "email": "person@example.test", "email_confirmed_at": None},
-        database=Database(),
+        database=Database(), app_user_id=101,
     )
     app.dependency_overrides[get_authenticated_context] = lambda: context
     try:
@@ -162,7 +162,7 @@ def test_favorites_are_always_scoped_to_verified_user() -> None:
     assert response.status_code == 200
     assert detail_response.status_code == 200
     assert response.json()["data"][0]["user_id"] == "verified-user"
-    assert ("favorites", "eq", ("user_id", "verified-user"), {}) in calls
+    assert ("favorites", "eq", ("user_id", 101), {}) in calls
     assert ("favorites", "eq", ("kost_id", "kost-1"), {}) in calls
 
 
@@ -195,6 +195,7 @@ def test_adding_favorite_uses_verified_user_not_request_body() -> None:
     context = AuthenticatedContext(
         user={"id": "verified-user"},
         database=type("Database", (), {"table": lambda _self, table: Query(table)})(),
+        app_user_id=101,
     )
     app.dependency_overrides[get_authenticated_context] = lambda: context
     try:
@@ -205,7 +206,7 @@ def test_adding_favorite_uses_verified_user_not_request_body() -> None:
         app.dependency_overrides.pop(get_authenticated_context, None)
 
     assert response.status_code == 201
-    assert inserted == [{"user_id": "verified-user", "kost_id": "kost-1"}]
+    assert inserted == [{"user_id": 101, "kost_id": "kost-1"}]
 
 
 def test_auth_login_uses_explicit_fastapi_route(monkeypatch) -> None:
@@ -298,7 +299,7 @@ def test_admin_role_mapping_uses_only_trusted_database_role() -> None:
 
     context = AuthenticatedContext(
         user={"id": "admin-1", "email": "admin@example.test"},
-        database=type("Database", (), {"table": lambda _self, _name: Query()})(),
+        database=type("Database", (), {"table": lambda _self, _name: Query()})(), app_user_id=1,
     )
 
     assert admin_auth_routes._admin_profile(context)["role"] == "super_admin"
@@ -317,7 +318,7 @@ def test_admin_marketing_role_is_rejected_and_session_revoked(monkeypatch) -> No
             }]})()
     context = AuthenticatedContext(
         user={"id": "marketing-1", "email": "m@example.test"},
-        database=type("Database", (), {"table": lambda _self, _name: Query()})(),
+        database=type("Database", (), {"table": lambda _self, _name: Query()})(), app_user_id=1,
         access_token="test-session",
     )
 
@@ -367,7 +368,7 @@ def test_admin_kost_listing_requires_admin_role_and_keeps_rls_context() -> None:
 
     context = AuthenticatedContext(
         user={"id": "admin-1"},
-        database=type("Database", (), {"table": lambda _self, name: Query(name)})(),
+        database=type("Database", (), {"table": lambda _self, name: Query(name)})(), app_user_id=1,
     )
     app.dependency_overrides[get_authenticated_context] = lambda: context
     try:
@@ -379,7 +380,7 @@ def test_admin_kost_listing_requires_admin_role_and_keeps_rls_context() -> None:
 
     assert response.status_code == 200
     assert response.json()["pagination"]["has_more"] is True
-    assert ("users", "eq", "id", "admin-1") in calls
+    assert ("users", "eq", "id", 1) in calls
     assert ("kosts", "eq", "verification_status", "PENDING") in calls
     assert any(call[0:3] == ("kosts", "ilike", "name") for call in calls)
 
@@ -397,7 +398,7 @@ def test_admin_kost_listing_rejects_non_admin_role() -> None:
 
     context = AuthenticatedContext(
         user={"id": "user-1"},
-        database=type("Database", (), {"table": lambda _self, _name: Query()})(),
+        database=type("Database", (), {"table": lambda _self, _name: Query()})(), app_user_id=1,
     )
     app.dependency_overrides[get_authenticated_context] = lambda: context
     try:
@@ -440,7 +441,7 @@ def test_admin_user_listing_uses_staff_identity_and_allowlisted_filters() -> Non
 
     context = AuthenticatedContext(
         user={"id": "admin-1"},
-        database=type("Database", (), {"table": lambda _self, _name: Query("")})(),
+        database=type("Database", (), {"table": lambda _self, _name: Query("")})(), app_user_id=1,
     )
     app.dependency_overrides[get_authenticated_context] = lambda: context
     try:
@@ -452,7 +453,7 @@ def test_admin_user_listing_uses_staff_identity_and_allowlisted_filters() -> Non
 
     assert response.status_code == 200
     assert response.json()["data"][0]["id"] == "owner-1"
-    assert ("id,email,name,role,is_active", "id", "admin-1") in calls
+    assert ("id,email,name,role,is_active", "id", 1) in calls
     assert (admin_user_routes.ADMIN_USER_COLUMNS, "role", "owner") in calls
     assert (admin_user_routes.ADMIN_USER_COLUMNS, "verification_status", "PENDING") in calls
 
@@ -486,14 +487,14 @@ def test_self_profile_uses_verified_identity_and_maps_real_schema_columns() -> N
 
     context = AuthenticatedContext(
         user={"id": "user-1", "email": "u@example.test"},
-        database=type("Database", (), {"table": lambda _self, _name: Query()})(),
+        database=type("Database", (), {"table": lambda _self, _name: Query()})(), app_user_id=1,
     )
 
     result = profile_routes.read_my_profile(context)
 
     assert result["data"]["nama"] == "U"
     assert result["data"]["no_hp"] == "0812"
-    assert ("filters", [("id", "user-1")]) in calls
+    assert ("filters", [("id", 1)]) in calls
 
 
 def test_self_profile_update_allowlist_cannot_change_role() -> None:
@@ -516,11 +517,11 @@ def test_self_profile_update_allowlist_cannot_change_role() -> None:
 
     context = AuthenticatedContext(
         user={"id": "user-1"},
-        database=type("Database", (), {"table": lambda _self, _name: Query()})(),
+        database=type("Database", (), {"table": lambda _self, _name: Query()})(), app_user_id=1,
     )
     result = profile_routes.update_my_profile(profile_routes.ProfileUpdate(nama="New"), context)
 
-    assert calls == [{"name": "New"}, ("id", "user-1")]
+    assert calls == [{"name": "New"}, ("id", 1)]
     assert result["data"]["role"] == "user"
 
 
@@ -539,27 +540,35 @@ def test_profile_provision_uses_auth_identity_and_least_privilege() -> None:
             self.payload = payload
             calls.append(("insert", payload))
             return self
+        def update(self, payload):
+            self.payload = payload
+            calls.append(("update", payload))
+            return self
         def execute(self):
-            data = [] if self.payload is None else [{
-                **self.payload, "phone": None, "verification_status": None, "created_at": None,
+            data = [{
+                "id": 7, "email": "person@example.test", "name": self.payload.get("name", "Person"), "role": "user",
+                "no_hp": None, "phone": None, "avatar_url": None, "bio": None,
+                "is_active": True, "verification_status": None, "auth_provider": None,
+                "created_at": None,
             }]
             return type("Result", (), {"data": data})()
 
     query = Query()
+    class Rpc:
+        def execute(self): return type("Result", (), {"data": 7})()
     context = AuthenticatedContext(
         user={"id": "auth-user-7", "email": "person@example.test", "app_metadata": {"provider": "google"}},
-        database=type("Database", (), {"table": lambda _self, _name: query})(),
+        database=type("Database", (), {
+            "table": lambda _self, _name: query,
+            "rpc": lambda _self, _name, _params: Rpc(),
+        })(),
     )
 
     result = profile_routes.provision_my_profile(profile_routes.ProfileUpdate(nama="Person"), context)
 
-    insert = next(args[0] for kind, *args in calls if kind == "insert")
-    assert insert["id"] == "auth-user-7"
-    assert insert["email"] == "person@example.test"
-    assert insert["role"] == "user"
-    assert insert["is_active"] is True
-    assert insert["auth_provider"] == "GOOGLE"
-    assert "verification_status" not in insert
+    assert result["data"]["id"] == "7"
+    assert result["data"]["role"] == "user"
+    assert calls == [("update", {"name": "Person"}), ("filter", "id", 7)]
     assert result["data"]["nama"] == "Person"
 
 
@@ -623,8 +632,39 @@ def test_chat_reads_fail_closed_when_auth_to_numeric_user_mapping_is_missing() -
         app.dependency_overrides.pop(get_authenticated_context, None)
 
     assert all(response.status_code == 503 for response in responses)
-    assert all(response.json()["code"] == "IDENTITY_MAPPING_REQUIRED" for response in responses)
+    assert all(response.json()["code"] == "IDENTITY_BRIDGE_UNAVAILABLE" for response in responses)
     assert calls == []
+
+
+def test_chat_reads_use_bigint_bridge_and_verified_production_columns() -> None:
+    calls = []
+
+    class Query:
+        def __init__(self, table): self.table = table
+        def select(self, columns): calls.append((self.table, "select", columns)); return self
+        def eq(self, column, value): calls.append((self.table, "eq", column, value)); return self
+        def order(self, column, **kwargs): calls.append((self.table, "order", column, kwargs)); return self
+        def range(self, start, end): calls.append((self.table, "range", start, end)); return self
+        def limit(self, count): calls.append((self.table, "limit", count)); return self
+        def execute(self):
+            row = {"id": 401, "chat_id": 401, "kost_id": 301, "user_id": 101,
+                   "owner_id": 102, "sender_id": 101, "message": "hello",
+                   "is_read": False, "created_at": "now", "last_message": "hello",
+                   "last_message_at": "now"}
+            return type("Result", (), {"data": [row]})()
+
+    context = AuthenticatedContext(
+        user={"id": "auth-uuid"},
+        database=type("Database", (), {"table": lambda _self, name: Query(name)})(),
+        app_user_id=101,
+    )
+    from app import chats as chat_routes
+
+    assert chat_routes.list_chats(context, 1, 20)["data"][0]["user_id"] == 101
+    assert chat_routes.read_chat(401, context)["data"]["id"] == 401
+    assert chat_routes.list_chat_messages(401, context, 1, 50)["data"][0]["sender_id"] == 101
+    assert ("messages", "eq", "chat_id", 401) in calls
+    assert ("chats", "select", "id,kost_id,user_id,owner_id,last_message,last_message_at,created_at") in calls
 
 
 def test_developer_portal_shows_live_routes_and_migration_scope() -> None:

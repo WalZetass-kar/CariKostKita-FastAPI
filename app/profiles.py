@@ -8,7 +8,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.auth import AuthenticatedContext, get_authenticated_context
+from app.auth import AuthenticatedContext, get_app_user_id, get_authenticated_context
 
 logger = logging.getLogger("carikostkita_api.profiles")
 router = APIRouter(prefix="/api/v1/me/profile", tags=["profile"])
@@ -62,11 +62,12 @@ def read_my_profile(
 ) -> dict[str, Any]:
     """Read only the caller's profile; Supabase RLS remains active."""
 
+    app_user_id = get_app_user_id(context)
     try:
         rows = (
             context.database.table("users")
             .select(PROFILE_COLUMNS)
-            .eq("id", context.user["id"])
+            .eq("id", app_user_id)
             .limit(1)
             .execute()
             .data
@@ -86,65 +87,26 @@ def provision_my_profile(
 ) -> dict[str, Any]:
     """Idempotently provision a missing profile without accepting identity or role claims."""
 
-    try:
-        existing = (
-            context.database.table("users")
-            .select(PROFILE_COLUMNS)
-            .eq("id", context.user["id"])
-            .limit(1)
-            .execute()
-            .data
-            or []
-        )
-    except Exception as exc:
-        raise _unavailable() from exc
-    if existing:
-        return {"data": _profile(existing[0])}
-
     changes = profile.model_dump(exclude_unset=True)
     email = context.user.get("email")
-    app_metadata = context.user.get("app_metadata") or {}
-    provider = str(app_metadata.get("provider", "email")).lower()
-    row: dict[str, Any] = {
-        "id": context.user["id"],
-        "email": email,
-        "name": (changes.pop("nama", None) or (email.split("@", 1)[0] if email else "Pengguna"))[:100],
-        # Never take role/status from request data; this account starts with least privilege.
-        "role": "user",
-        "is_active": True,
-        "auth_provider": "GOOGLE" if provider == "google" else "EMAIL",
+    display_name = (changes.get("nama") or (email.split("@", 1)[0] if email else "Pengguna"))[:100]
+    # The database RPC creates a least-privilege bigint row only for a genuinely
+    # new email. Legacy accounts require an operator-verified UUID/ID link.
+    app_user_id = get_app_user_id(context, provision_name=display_name)
+    profile_changes = {
+        {"nama": "name"}.get(key, key): value
+        for key, value in changes.items()
     }
-    row.update({key: value for key, value in changes.items()})
     try:
-        created = (
-            context.database.table("users")
-            .insert(row)
-            .select(PROFILE_COLUMNS)
-            .limit(1)
-            .execute()
-            .data
-            or []
-        )
-    except Exception:
-        # A concurrent login may have inserted the same profile; return it only
-        # after an RLS-scoped read using this exact authenticated identity.
-        try:
-            created = (
-                context.database.table("users")
-                .select(PROFILE_COLUMNS)
-                .eq("id", context.user["id"])
-                .limit(1)
-                .execute()
-                .data
-                or []
-            )
-        except Exception as exc:
-            raise _unavailable() from exc
-        if not created:
-            raise _unavailable()
-    if not created:
+        query = context.database.table("users")
+        if profile_changes:
+            query = query.update(profile_changes)
+        rows = query.select(PROFILE_COLUMNS).eq("id", app_user_id).limit(1).execute().data or []
+    except Exception as exc:
+        raise _unavailable() from exc
+    if not rows:
         raise _unavailable()
-    return {"data": _profile(created[0])}
+    return {"data": _profile(rows[0])}
 
 
 @router.patch("")
@@ -157,6 +119,7 @@ def update_my_profile(
     changes = update.model_dump(exclude_unset=True)
     if not changes:
         raise HTTPException(status_code=422, detail="At least one profile field is required.")
+    app_user_id = get_app_user_id(context)
     database_changes = {
         {"nama": "name"}.get(key, key): value for key, value in changes.items()
     }
@@ -164,7 +127,7 @@ def update_my_profile(
         rows = (
             context.database.table("users")
             .update(database_changes)
-            .eq("id", context.user["id"])
+            .eq("id", app_user_id)
             .select(PROFILE_COLUMNS)
             .limit(1)
             .execute()

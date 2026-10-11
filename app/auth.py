@@ -18,6 +18,64 @@ class AuthenticatedContext:
     user: dict[str, Any]
     database: Any
     access_token: str = ""
+    app_user_id: int | None = None
+
+
+def get_app_user_id(context: AuthenticatedContext, *, provision_name: str | None = None) -> int:
+    """Resolve the verified Auth UUID through the explicit Supabase identity bridge.
+
+    Never coerce a Supabase UUID into a legacy numeric ID or infer a link from
+    email. Profile provisioning is only attempted when a caller explicitly
+    supplies a display name for the trusted provisioning RPC.
+    """
+
+    try:
+        if provision_name is not None:
+            result = context.database.rpc(
+                "provision_app_user", {"p_name": provision_name}
+            ).execute()
+        else:
+            if context.app_user_id is not None:
+                return int(context.app_user_id)
+            result = context.database.rpc("current_app_user_id").execute()
+        app_user_id = result.data
+        if isinstance(app_user_id, list):
+            app_user_id = app_user_id[0] if app_user_id else None
+        if isinstance(app_user_id, dict):
+            app_user_id = app_user_id.get("current_app_user_id")
+        if app_user_id is None:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail={
+                    "detail": "This account must be linked to a CariKostKita profile before continuing.",
+                    "code": "IDENTITY_LINK_REQUIRED",
+                },
+            )
+        return int(app_user_id)
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.warning("Supabase identity bridge lookup failed")
+        if getattr(exc, "code", None) == "42501":
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail={
+                    "detail": "This legacy account requires an operator-verified profile link.",
+                    "code": "IDENTITY_LINK_REQUIRED",
+                },
+            ) from exc
+        if getattr(exc, "code", None) == "55000":
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail={"detail": "This account is inactive.", "code": "ACCOUNT_INACTIVE"},
+            ) from exc
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail={
+                "detail": "Identity mapping is temporarily unavailable.",
+                "code": "IDENTITY_BRIDGE_UNAVAILABLE",
+            },
+        ) from exc
 
 
 def get_authenticated_context(
@@ -63,8 +121,21 @@ def verify_access_token(access_token: str) -> AuthenticatedContext:
         "app_metadata": getattr(user, "app_metadata", {}) or {},
         "user_metadata": getattr(user, "user_metadata", {}) or {},
     }
+    app_user_id = None
+    try:
+        mapping = database.rpc("current_app_user_id").execute().data
+        if isinstance(mapping, list):
+            mapping = mapping[0] if mapping else None
+        if isinstance(mapping, dict):
+            mapping = mapping.get("current_app_user_id")
+        if mapping is not None:
+            app_user_id = int(mapping)
+    except Exception:
+        # Token authentication remains usable for identity-only endpoints. Any
+        # domain-data route fails closed with an explicit bridge-unavailable code.
+        logger.info("Supabase identity bridge is not available for this account")
     return AuthenticatedContext(
-        user=identity, database=database, access_token=access_token
+        user=identity, database=database, access_token=access_token, app_user_id=app_user_id
     )
 
 

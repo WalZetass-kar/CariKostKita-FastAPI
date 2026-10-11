@@ -2,15 +2,15 @@
 
 Tanggal audit: 2026-10-12
 Sumber: pemanggilan jaringan, repository, route handler, DTO, dan migrasi lokal yang ada di tiga folder proyek.
-Status API FastAPI: health, landing settings/release, auth adapter, identitas, profil sendiri (read/provision/update), katalog kost publik, favorites, dan admin kost/pengguna read-only. Rute chat tampil di OpenAPI, tetapi request terautentikasi sengaja gagal-tertutup dengan `503 IDENTITY_MAPPING_REQUIRED`: ID tabel domain production numerik, tidak sejenis dengan UUID Supabase Auth. Jangan sambungkan klien chat sampai mapping dan RLS production diperbaiki serta diuji. Mutasi chat, realtime, serta fitur lain tetap belum tersedia kecuali tercantum eksplisit di `/openapi.json`.
+Status API FastAPI: health, landing settings/release, auth adapter, identitas, profil, katalog publik, favorites, admin kost/pengguna read-only, dan baca chat/pesan berhalaman. Endpoint domain memakai RPC identity bridge dan gagal-tertutup sampai migration/RLS production diterapkan. Migration sudah lolos fixture PostgreSQL sementara, namun belum diterapkan atau diuji dengan token user production. Mutasi chat, realtime, serta fitur lain tetap belum tersedia kecuali tercantum eksplisit di `/openapi.json`.
 
 ## Ringkasan
 
 | Klien | Kebutuhan yang ditemukan | Sumber data saat ini | Catatan migrasi |
 | --- | --- | --- | --- |
-| Admin-Gue | Login, profil, sesi, dashboard/statistik, pencarian, CRUD kost/pemilik/pengguna, moderasi laporan, iklan, setting, akun admin, notifikasi, audit | Source masih Laravel API dan fallback `data/db.json`; FastAPI menyediakan adapter auth serta baca kost/pengguna, belum dipakai source | Endpoint baca moderasi tersedia sebagai fase awal; BFF/data lain, mutasi, role mapping dan seluruh operasi admin masih perlu parity; jangan hapus fallback sebelum verifikasi |
+| Admin-Gue | Login, profil, sesi, dashboard/statistik, pencarian, CRUD kost/pemilik/pengguna, moderasi laporan, iklan, setting, akun admin, notifikasi, audit | Login dan pemeriksaan sesi sudah diarahkan ke endpoint FastAPI; API data masih Laravel dengan fallback `data/db.json` | Autentikasi admin tersambung di source; seluruh BFF/data dan mutasi masih perlu parity. Jangan anggap panel sudah cutover |
 | Landing Page | Pengaturan publik dan URL rilis APK | FastAPI `/settings` dan `/latest-release`; nilai dapat dikonfigurasi lewat `PUBLIC_CONTACT_WHATSAPP` dan `PUBLIC_APK_URL` | Sudah terhubung pada source; verifikasi build/deploy landing tetap diperlukan |
-| CariKostKita Android | Auth, profil, kost, favorit, chat/pesan realtime, laporan, blokir, survei, ulasan, analytics, crash report, storage, RPC | Perubahan source Auth/profile/favorites masih lokal dan belum dirilis. Backend FastAPI memvalidasi Auth UUID, tetapi ID domain production numerik; request domain ber-token belum interoperabel. Chat masih memakai PostgREST langsung dan API chat fail-closed | Perubahan klien belum dipush/dirilis; Android build belum dapat diverifikasi karena SDK tidak terpasang; mapping ID dan RLS perlu diperbaiki sebelum integrasi |
+| CariKostKita Android | Auth, profil, kost, favorit, chat/pesan realtime, laporan, blokir, survei, ulasan, analytics, crash report, storage, RPC | Perubahan source Auth/profile/favorites masih lokal dan belum dirilis. FastAPI API domain kini memakai identity bridge; proyek masih memiliki akses langsung Supabase di jalur lain | Perubahan klien belum dipush/dirilis; build gagal diverifikasi karena SDK tidak ditemukan di `D:\AndroidSDK`; audit endpoint lain serta pemangkasan akses langsung masih perlu |
 
 ## Admin-Gue
 

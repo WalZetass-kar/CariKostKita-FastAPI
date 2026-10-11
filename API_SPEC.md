@@ -9,10 +9,12 @@ sebelum implementasi.
 **Batas produksi penting:** pemeriksaan PostgREST tanpa membaca record
 menunjukkan ID domain di `users`, `kosts`, `favorites`, `chats`, dan `messages`
 berperilaku sebagai integer signed 64-bit, sementara Supabase Auth memberi UUID.
-Tidak ada kolom bridge Auth yang ditemukan. Karena itu endpoint privat yang
-memfilter tabel memakai UUID Auth belum terbukti interoperabel dan dapat
-mengembalikan `503`; OpenAPI atau tes mock bukan bukti cutover. `GET
-/api/v1/me` hanya mengembalikan identitas Auth tanpa membaca tabel domain.
+Migration `20261007_auth_identity_bridge.sql` menyiapkan mapping eksplisit dan
+policy RLS berbasis bigint; migration ini masih lokal dan belum diterapkan ke
+Supabase. Endpoint privat kini meminta ID dari RPC bridge dan gagal-tertutup
+(`409 IDENTITY_LINK_REQUIRED` atau `503 IDENTITY_BRIDGE_UNAVAILABLE`) sampai
+mapping tersedia. Tes fixture bukan bukti migration production telah diterapkan.
+`GET /api/v1/me` tetap mengembalikan identitas Auth tanpa membaca tabel domain.
 
 Kontrak yang benar-benar aktif dan terlihat di `/docs`:
 
@@ -36,12 +38,11 @@ Kontrak yang benar-benar aktif dan terlihat di `/docs`:
   `developer`/`admin`/`moderator`; `developer` dipetakan ke `super_admin`.
   Role `marketing` sengaja ditolak karena belum ada di schema/migrasi tepercaya.
 
-`GET|PUT|PATCH /api/v1/me/profile` dirancang membaca profil sendiri, membuat profil
-yang belum ada secara idempoten, atau mengubah profil sendiri melalui JWT
-terverifikasi dan RLS. Implementasi belum kompatibel dengan ID numerik
-production sampai identity bridge dipasang: provisioning saat ini mencoba
-menggunakan UUID Auth pada kolom ID domain. Provisioning selalu mengikat ID/email dari token dan
-memasang role awal `user`. Response memetakan kolom database `name` menjadi
+`GET|PUT|PATCH /api/v1/me/profile` membaca/mengubah profil melalui ID bigint
+yang dikembalikan bridge dan RLS. `PUT` memanggil `provision_app_user`: akun
+baru dengan email terverifikasi dibuat dengan role awal `user`; akun legacy
+yang sudah memiliki email di tabel `users` wajib ditautkan manual, tidak pernah
+dicocokkan otomatis berdasarkan email. Response memetakan kolom database `name` menjadi
 `nama` untuk kompatibilitas klien. Field yang dapat diubah hanya `nama`,
 `no_hp`, `bio`, dan `avatar_url`; role, status akun, dan verifikasi tidak bisa
 diubah melalui endpoint ini.
@@ -49,32 +50,28 @@ diubah melalui endpoint ini.
 `GET /api/v1/favorites/{kost_id}` juga tersedia untuk mengecek satu favorit
 pengguna aktif; identitas berasal dari bearer token, bukan `user_id` klien.
 
-Endpoint lain di bawah adalah rancangan, bukan endpoint aktif. Aplikasi jangan
-menggunakannya sampai implementasi dan verifikasi RLS selesai.
+Endpoint privat berikut telah diimplementasikan memakai mapping bigint dan
+JWT pengguna, tetapi jangan dipakai pada production sebelum migration bridge/RLS
+diterapkan dan diuji dengan akun terautentikasi.
 
 Admin read-only awal didefinisikan pada `GET /api/v1/admin/kosts` dan
 `GET /api/v1/admin/kosts/{kost_id}`. Keduanya memerlukan role aktif
 `developer`/`admin`/`moderator`, lalu query database tetap memakai JWT pengguna
 dan mengikuti RLS. Respons memakai kolom schema `kosts` aktual; endpoint ini
-belum menggantikan seluruh kontrak BFF Admin-Gue. Validasi role saat ini juga
-mencari `users.id` memakai UUID Auth; fase admin menunggu identity bridge.
+belum menggantikan seluruh kontrak BFF Admin-Gue. Validasi role mengambil ID
+bigint dari identity bridge dan memerlukan akun admin yang ditautkan.
 
 Direktori moderasi pengguna didefinisikan pada `GET /api/v1/admin/users` dan
 `GET /api/v1/admin/users/{user_id}`. Field response dibatasi ke identitas,
 kontak dasar, role, status aktif/verifikasi, dan waktu pembuatan; filter role
 dan status hanya menerima nilai yang didukung; akses admin menunggu identity
-bridge karena validasi role menggunakan `users.id`.
+bridge diterapkan dan role tepercaya tertaut.
 
-Rute chat terdaftar pada `GET /api/v1/chats`, `GET /api/v1/chats/{chat_id}`,
-dan `GET /api/v1/chats/{chat_id}/messages`, tetapi request terautentikasi
-sementara gagal-tertutup dengan `503 IDENTITY_MAPPING_REQUIRED`. Pemeriksaan
-schema production membuktikan ID `users`, `kosts`, `favorites`, `chats`, dan
-`messages` bertipe numerik, sedangkan Supabase Auth mengidentifikasi pengguna
-dengan UUID; tidak ada kolom penghubung Auth yang ditemukan. Membandingkan UUID
-langsung ke kolom numerik akan gagal, dan menyimpulkan ID lewat email tidak
-aman. Jangan arahkan klien ke rute ini sebelum mapping tepercaya serta policy
-RLS berbasis mapping dipasang dan diuji. Pembuatan chat/pesan, penandaan dibaca,
-dan realtime juga belum dimigrasikan.
+Rute baca chat tersedia pada `GET /api/v1/chats`, `GET /api/v1/chats/{chat_id}`,
+dan `GET /api/v1/chats/{chat_id}/messages`. Query memakai nama kolom produksi dan
+pagination, namun hanya dapat dipakai setelah migration bridge serta policy RLS
+berhasil diterapkan. Pembuatan chat/pesan, penandaan dibaca, unread counters,
+dan realtime belum dimigrasikan.
 
 Inventaris lengkap pemanggilan API pada Admin-Gue, Landing Page, dan aplikasi
 Android tersedia di [`docs/CLIENT_API_AUDIT.md`](docs/CLIENT_API_AUDIT.md).

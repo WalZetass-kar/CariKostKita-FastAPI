@@ -9,7 +9,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.responses import JSONResponse, Response
 
-from app.auth import AuthenticatedContext, get_authenticated_context, verify_access_token
+from app.auth import AuthenticatedContext, get_app_user_id, get_authenticated_context, verify_access_token
 from app.auth_routes import Credentials, _provider_request
 
 logger = logging.getLogger("carikostkita_api.admin_auth")
@@ -23,11 +23,12 @@ ROLE_TO_ADMIN = {
 
 
 def _admin_profile(context: AuthenticatedContext) -> dict[str, Any]:
+    app_user_id = get_app_user_id(context)
     try:
         rows = (
             context.database.table("users")
             .select("id,email,name,role,is_active")
-            .eq("id", context.user["id"])
+            .eq("id", app_user_id)
             .limit(1)
             .execute()
             .data
