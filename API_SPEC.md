@@ -6,6 +6,14 @@ sebelum implementasi.
 
 ## Status implementasi saat ini
 
+**Batas produksi penting:** pemeriksaan PostgREST tanpa membaca record
+menunjukkan ID domain di `users`, `kosts`, `favorites`, `chats`, dan `messages`
+berperilaku sebagai integer signed 64-bit, sementara Supabase Auth memberi UUID.
+Tidak ada kolom bridge Auth yang ditemukan. Karena itu endpoint privat yang
+memfilter tabel memakai UUID Auth belum terbukti interoperabel dan dapat
+mengembalikan `503`; OpenAPI atau tes mock bukan bukti cutover. `GET
+/api/v1/me` hanya mengembalikan identitas Auth tanpa membaca tabel domain.
+
 Kontrak yang benar-benar aktif dan terlihat di `/docs`:
 
 - `GET /health` — publik, liveness layanan.
@@ -28,9 +36,11 @@ Kontrak yang benar-benar aktif dan terlihat di `/docs`:
   `developer`/`admin`/`moderator`; `developer` dipetakan ke `super_admin`.
   Role `marketing` sengaja ditolak karena belum ada di schema/migrasi tepercaya.
 
-`GET|PUT|PATCH /api/v1/me/profile` membaca profil sendiri, membuat profil
+`GET|PUT|PATCH /api/v1/me/profile` dirancang membaca profil sendiri, membuat profil
 yang belum ada secara idempoten, atau mengubah profil sendiri melalui JWT
-terverifikasi dan RLS. Provisioning selalu mengikat ID/email dari token dan
+terverifikasi dan RLS. Implementasi belum kompatibel dengan ID numerik
+production sampai identity bridge dipasang: provisioning saat ini mencoba
+menggunakan UUID Auth pada kolom ID domain. Provisioning selalu mengikat ID/email dari token dan
 memasang role awal `user`. Response memetakan kolom database `name` menjadi
 `nama` untuk kompatibilitas klien. Field yang dapat diubah hanya `nama`,
 `no_hp`, `bio`, dan `avatar_url`; role, status akun, dan verifikasi tidak bisa
@@ -42,16 +52,18 @@ pengguna aktif; identitas berasal dari bearer token, bukan `user_id` klien.
 Endpoint lain di bawah adalah rancangan, bukan endpoint aktif. Aplikasi jangan
 menggunakannya sampai implementasi dan verifikasi RLS selesai.
 
-Admin read-only awal tersedia pada `GET /api/v1/admin/kosts` dan
+Admin read-only awal didefinisikan pada `GET /api/v1/admin/kosts` dan
 `GET /api/v1/admin/kosts/{kost_id}`. Keduanya memerlukan role aktif
 `developer`/`admin`/`moderator`, lalu query database tetap memakai JWT pengguna
 dan mengikuti RLS. Respons memakai kolom schema `kosts` aktual; endpoint ini
-belum menggantikan seluruh kontrak BFF Admin-Gue.
+belum menggantikan seluruh kontrak BFF Admin-Gue. Validasi role saat ini juga
+mencari `users.id` memakai UUID Auth; fase admin menunggu identity bridge.
 
-Direktori moderasi pengguna tersedia pada `GET /api/v1/admin/users` dan
+Direktori moderasi pengguna didefinisikan pada `GET /api/v1/admin/users` dan
 `GET /api/v1/admin/users/{user_id}`. Field response dibatasi ke identitas,
 kontak dasar, role, status aktif/verifikasi, dan waktu pembuatan; filter role
-dan status hanya menerima nilai yang didukung.
+dan status hanya menerima nilai yang didukung; akses admin menunggu identity
+bridge karena validasi role menggunakan `users.id`.
 
 Rute chat terdaftar pada `GET /api/v1/chats`, `GET /api/v1/chats/{chat_id}`,
 dan `GET /api/v1/chats/{chat_id}/messages`, tetapi request terautentikasi
