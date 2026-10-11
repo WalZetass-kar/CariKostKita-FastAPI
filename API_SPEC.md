@@ -13,6 +13,11 @@ Kontrak yang benar-benar aktif dan terlihat di `/docs`:
 - `GET /latest-release` — publik, URL APK aktif.
 - `GET /api/v1/me` — memerlukan `Authorization: Bearer <Supabase access token>`;
   memverifikasi identitas melalui Supabase Auth.
+- Auth adapter: `POST /api/v1/auth/login|signup|refresh|google|recover`,
+  `GET /api/v1/auth/authorize|user`, `PUT /api/v1/auth/password`, and
+  `POST /api/v1/auth/logout`. Credentials are forwarded only to fixed Supabase
+  Auth operations; provider errors are sanitized and OAuth/recovery redirects
+  are allowlisted.
 - `GET /api/v1/kost` dan `GET /api/v1/kost/{kost_id}` — hanya listing aktif
   berstatus `APPROVED`; paginasi dibatasi maksimal 100 baris.
 - `GET /api/v1/favorites`, `POST /api/v1/favorites/{kost_id}`, dan

@@ -17,6 +17,7 @@ class AuthenticatedContext:
 
     user: dict[str, Any]
     database: Any
+    access_token: str = ""
 
 
 def get_authenticated_context(
@@ -53,8 +54,12 @@ def get_authenticated_context(
         "id": str(user.id),
         "email": user.email,
         "email_confirmed_at": user.email_confirmed_at,
+        "app_metadata": getattr(user, "app_metadata", {}) or {},
+        "user_metadata": getattr(user, "user_metadata", {}) or {},
     }
-    return AuthenticatedContext(user=identity, database=database)
+    return AuthenticatedContext(
+        user=identity, database=database, access_token=credentials.credentials
+    )
 
 
 def get_current_user(

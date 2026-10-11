@@ -1,6 +1,7 @@
 from fastapi.testclient import TestClient
 
 import app.kosts as kost_routes
+import app.auth_routes as auth_routes
 from app.auth import AuthenticatedContext, get_authenticated_context
 from main import app
 
@@ -154,6 +155,77 @@ def test_favorites_are_always_scoped_to_verified_user() -> None:
     assert response.status_code == 200
     assert response.json()["data"][0]["user_id"] == "verified-user"
     assert ("favorites", "eq", ("user_id", "verified-user"), {}) in calls
+
+
+def test_auth_login_uses_explicit_fastapi_route(monkeypatch) -> None:
+    calls = []
+
+    async def provider_request(method, path, **kwargs):
+        calls.append((method, path, kwargs))
+        from fastapi.responses import JSONResponse
+        return JSONResponse({"access_token": "test-token", "refresh_token": "test-refresh"})
+
+    monkeypatch.setattr(auth_routes, "_provider_request", provider_request)
+    response = TestClient(app).post(
+        "/api/v1/auth/login", json={"email": "user@example.test", "password": "password123"}
+    )
+
+    assert response.status_code == 200
+    assert response.json()["access_token"] == "test-token"
+    assert calls[0][0:2] == ("POST", "token")
+    assert calls[0][2]["params"] == {"grant_type": "password"}
+
+
+def test_signup_never_forwards_client_role_metadata(monkeypatch) -> None:
+    calls = []
+
+    async def provider_request(method, path, **kwargs):
+        calls.append(kwargs["body"])
+        from fastapi.responses import JSONResponse
+        return JSONResponse({"user": {"id": "new-user"}})
+
+    monkeypatch.setattr(auth_routes, "_provider_request", provider_request)
+    response = TestClient(app).post(
+        "/api/v1/auth/signup",
+        json={
+            "email": "user@example.test",
+            "password": "password123",
+            "data": {"nama": "Pengguna", "role": "admin", "is_active": "true"},
+        },
+    )
+
+    assert response.status_code == 200
+    assert calls[0]["data"] == {"nama": "Pengguna"}
+
+
+def test_recovery_redirect_is_allowlisted(monkeypatch) -> None:
+    async def provider_request(*_args, **_kwargs):
+        raise AssertionError("untrusted redirect must not reach the provider")
+
+    monkeypatch.setattr(auth_routes, "_provider_request", provider_request)
+    response = TestClient(app).post(
+        "/api/v1/auth/recover?redirect_to=https%3A%2F%2Fevil.example",
+        json={"email": "user@example.test"},
+    )
+
+    assert response.status_code == 422
+
+
+def test_google_authorization_redirect_uses_configured_supabase_project(monkeypatch) -> None:
+    from app.config import Settings, get_settings
+
+    monkeypatch.setattr(
+        auth_routes,
+        "get_settings",
+        lambda: Settings(
+            supabase_db_url="https://example.supabase.co", supabase_db_key="anon-test-key"
+        ),
+    )
+    response = TestClient(app).get("/api/v1/auth/authorize", follow_redirects=False)
+
+    assert response.status_code == 307
+    assert response.headers["location"].startswith("https://example.supabase.co/auth/v1/authorize?")
+    assert "redirect_to=carikostkita%3A%2F%2Flogin-callback" in response.headers["location"]
 
 
 def test_unknown_route_does_not_return_a_stack_trace() -> None:

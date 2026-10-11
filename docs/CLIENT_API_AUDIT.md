@@ -2,7 +2,7 @@
 
 Tanggal audit: 2026-10-11
 Sumber: pemanggilan jaringan, repository, route handler, DTO, dan migrasi lokal yang ada di tiga folder proyek.
-Status API FastAPI setelah fase awal: `GET /health`, `GET /`, `GET /settings`, `GET /latest-release`, `GET /api/v1/me`, katalog kost publik (list/detail), dan favorites (list/add/remove). Endpoint Android lainnya dan semua endpoint Admin di bawah **belum tersedia** kecuali tercantum eksplisit di `/openapi.json`.
+Status API FastAPI setelah fase awal: health, landing settings/release, auth adapter, identitas, katalog kost publik, dan favorites. Endpoint Android lainnya dan semua endpoint Admin di bawah **belum tersedia** kecuali tercantum eksplisit di `/openapi.json`.
 
 ## Ringkasan
 
@@ -10,7 +10,7 @@ Status API FastAPI setelah fase awal: `GET /health`, `GET /`, `GET /settings`, `
 | --- | --- | --- | --- |
 | Admin-Gue | Login, profil, sesi, dashboard/statistik, pencarian, CRUD kost/pemilik/pengguna, moderasi laporan, iklan, setting, akun admin, notifikasi, audit | Laravel API sebagian; fallback penyimpanan `data/db.json` lokal | Perlu migrasi auth/role dan seluruh operasi admin; fallback JSON harus dihapus setelah API parity |
 | Landing Page | Pengaturan publik dan URL rilis APK | FastAPI `/settings` dan `/latest-release`; nilai dapat dikonfigurasi lewat `PUBLIC_CONTACT_WHATSAPP` dan `PUBLIC_APK_URL` | Sudah terhubung pada source; verifikasi build/deploy landing tetap diperlukan |
-| CariKostKita Android | Auth, profil, kost, favorit, chat/pesan realtime, laporan, blokir, survei, ulasan, analytics, crash report, storage, RPC | Supabase Auth, PostgREST, Storage, Realtime dipanggil langsung; FastAPI kini punya katalog/favorites awal | Ini bukan migrasi Laravel: aplikasi belum diarahkan ke FastAPI; service/repository dan operasi non-katalog masih perlu adapter |
+| CariKostKita Android | Auth, profil, kost, favorit, chat/pesan realtime, laporan, blokir, survei, ulasan, analytics, crash report, storage, RPC | Source auth kini memakai FastAPI; PostgREST/profile dan Storage/Realtime masih terhubung langsung | Android build belum dapat diverifikasi di lingkungan ini karena Android SDK tidak terpasang; CRUD/domain parity masih perlu adapter |
 
 ## Admin-Gue
 

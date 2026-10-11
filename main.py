@@ -14,6 +14,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 
 from app.auth import get_current_user
+from app.auth_routes import router as auth_router
 from app.config import get_settings
 from app.favorites import router as favorites_router
 from app.kosts import router as kost_router
@@ -23,14 +24,18 @@ logger = logging.getLogger("carikostkita_api")
 
 app = FastAPI(
     title="CariKostKita API",
-    version="0.2.0",
+    version="0.3.0",
     description=(
-        "FastAPI backend CariKostKita. Menyediakan konfigurasi publik landing page, "
-        "health check, dan validasi access token Supabase. Endpoint domain lain "
-        "belum tersedia sampai tercantum di OpenAPI."
+        "FastAPI backend CariKostKita. Menyediakan Supabase Auth adapter, "
+        "konfigurasi publik landing, katalog kost, favorit, dan validasi access token. "
+        "Fitur domain lain belum tersedia sampai tercantum di OpenAPI."
     ),
     openapi_tags=[
         {"name": "health", "description": "Pemeriksaan ketersediaan layanan."},
+        {"name": "public", "description": "Konfigurasi publik untuk Landing Page."},
+        {"name": "auth", "description": "Adapter autentikasi Supabase yang dibatasi ke operasi eksplisit."},
+        {"name": "kost", "description": "Katalog listing publik yang disetujui."},
+        {"name": "favorites", "description": "Favorit pengguna terikat token dan RLS."},
         {"name": "profile", "description": "Identitas pengguna dengan token Supabase tervalidasi."},
     ],
     docs_url="/docs",
@@ -39,6 +44,7 @@ app = FastAPI(
 )
 app.include_router(kost_router)
 app.include_router(favorites_router)
+app.include_router(auth_router)
 
 
 def error_response(status_code: int, detail: str, code: str) -> JSONResponse:

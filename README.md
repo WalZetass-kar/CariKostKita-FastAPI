@@ -13,10 +13,11 @@ uvicorn main:app --reload
 ```
 
 Liveness endpoint tersedia di `GET /health`; OpenAPI tersedia di `/docs`.
-Saat ini API produksi baru menyediakan health check dan validasi access token
-di `GET /api/v1/me`. Endpoint domain (kost, chat, favorit, admin, konfigurasi
-landing page, dan rilis APK) belum diimplementasikan. Jangan mengarahkan ketiga
-aplikasi produksi ke endpoint domain sebelum kontrak dan implementasinya tersedia.
+API juga memiliki konfigurasi publik landing (`GET /settings`, `GET
+/latest-release`), auth adapter Supabase, katalog kost publik, dan operasi favorit
+berbasis JWT. Fitur chat, moderasi/Admin, storage, dan sebagian model Android
+belum memiliki parity; jangan mematikan koneksi/fallback lama sebelum kontrak,
+schema production, dan acceptance test terkait siap.
 Salin `.env.example` menjadi `.env` hanya jika suatu tahap yang sudah diaudit
 memerlukan koneksi Supabase. Jangan mengisi atau commit secret ke repo.
 Untuk daftar environment yang tepat di Vercel, lihat `vercel.env.example` dan
