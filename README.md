@@ -15,6 +15,8 @@ uvicorn main:app --reload
 Liveness endpoint tersedia di `GET /health`; OpenAPI tersedia di `/docs`.
 Salin `.env.example` menjadi `.env` hanya jika suatu tahap yang sudah diaudit
 memerlukan koneksi Supabase. Jangan mengisi atau commit secret ke repo.
+Untuk daftar environment yang tepat di Vercel, lihat `vercel.env.example` dan
+`docs/VERCEL_ENV.md`.
 
 ## Dokumen
 
