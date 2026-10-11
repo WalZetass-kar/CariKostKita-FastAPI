@@ -23,6 +23,10 @@ Kontrak yang benar-benar aktif dan terlihat di `/docs`:
 - `GET /api/v1/favorites`, `POST /api/v1/favorites/{kost_id}`, dan
   `DELETE /api/v1/favorites/{kost_id}` — terikat ke identitas JWT dan memakai
   client Supabase terpisah per request agar token pengguna tidak tercampur.
+- `POST /api/v1/admin/auth/login`, `GET /api/v1/admin/auth/user`, dan
+  `POST /api/v1/admin/auth/logout` — akses hanya untuk role tepercaya
+  `developer`/`admin`/`moderator`; `developer` dipetakan ke `super_admin`.
+  Role `marketing` sengaja ditolak karena belum ada di schema/migrasi tepercaya.
 
 Endpoint lain di bawah adalah rancangan, bukan endpoint aktif. Aplikasi jangan
 menggunakannya sampai implementasi dan verifikasi RLS selesai.

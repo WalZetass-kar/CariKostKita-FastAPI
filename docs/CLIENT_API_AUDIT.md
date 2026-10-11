@@ -8,7 +8,7 @@ Status API FastAPI setelah fase awal: health, landing settings/release, auth ada
 
 | Klien | Kebutuhan yang ditemukan | Sumber data saat ini | Catatan migrasi |
 | --- | --- | --- | --- |
-| Admin-Gue | Login, profil, sesi, dashboard/statistik, pencarian, CRUD kost/pemilik/pengguna, moderasi laporan, iklan, setting, akun admin, notifikasi, audit | Laravel API sebagian; fallback penyimpanan `data/db.json` lokal | Perlu migrasi auth/role dan seluruh operasi admin; fallback JSON harus dihapus setelah API parity |
+| Admin-Gue | Login, profil, sesi, dashboard/statistik, pencarian, CRUD kost/pemilik/pengguna, moderasi laporan, iklan, setting, akun admin, notifikasi, audit | Source masih Laravel API dan fallback `data/db.json`; FastAPI memiliki adapter auth yang belum dipakai source | Login/session API tersedia; migrasi data/role dan seluruh operasi admin masih perlu parity; jangan hapus fallback sebelum verifikasi |
 | Landing Page | Pengaturan publik dan URL rilis APK | FastAPI `/settings` dan `/latest-release`; nilai dapat dikonfigurasi lewat `PUBLIC_CONTACT_WHATSAPP` dan `PUBLIC_APK_URL` | Sudah terhubung pada source; verifikasi build/deploy landing tetap diperlukan |
 | CariKostKita Android | Auth, profil, kost, favorit, chat/pesan realtime, laporan, blokir, survei, ulasan, analytics, crash report, storage, RPC | Source auth kini memakai FastAPI; PostgREST/profile dan Storage/Realtime masih terhubung langsung | Android build belum dapat diverifikasi di lingkungan ini karena Android SDK tidak terpasang; CRUD/domain parity masih perlu adapter |
 

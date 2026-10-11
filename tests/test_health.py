@@ -2,6 +2,7 @@ from fastapi.testclient import TestClient
 
 import app.kosts as kost_routes
 import app.auth_routes as auth_routes
+import app.admin_auth as admin_auth_routes
 from app.auth import AuthenticatedContext, get_authenticated_context
 from main import app
 
@@ -228,6 +229,65 @@ def test_google_authorization_redirect_uses_configured_supabase_project(monkeypa
     assert "redirect_to=carikostkita%3A%2F%2Flogin-callback" in response.headers["location"]
 
 
+def test_admin_role_mapping_uses_only_trusted_database_role() -> None:
+    class Query:
+        def select(self, *_args):
+            return self
+
+        def eq(self, *_args):
+            return self
+
+        def limit(self, *_args):
+            return self
+
+        def execute(self):
+            return type("Result", (), {"data": [{
+                "id": "admin-1", "email": "admin@example.test", "name": "Admin",
+                "role": "developer", "is_active": True,
+            }]})()
+
+    context = AuthenticatedContext(
+        user={"id": "admin-1", "email": "admin@example.test"},
+        database=type("Database", (), {"table": lambda _self, _name: Query()})(),
+    )
+
+    assert admin_auth_routes._admin_profile(context)["role"] == "super_admin"
+
+
+def test_admin_marketing_role_is_rejected_and_session_revoked(monkeypatch) -> None:
+    calls = []
+    class Query:
+        def select(self, *_args): return self
+        def eq(self, *_args): return self
+        def limit(self, *_args): return self
+        def execute(self):
+            return type("Result", (), {"data": [{
+                "id": "marketing-1", "email": "m@example.test", "name": "M",
+                "role": "marketing", "is_active": True,
+            }]})()
+    context = AuthenticatedContext(
+        user={"id": "marketing-1", "email": "m@example.test"},
+        database=type("Database", (), {"table": lambda _self, _name: Query()})(),
+        access_token="test-session",
+    )
+
+    async def provider_request(method, path, **kwargs):
+        calls.append((method, path, kwargs.get("access_token")))
+        from fastapi.responses import JSONResponse
+        return JSONResponse({"access_token": "test-session", "refresh_token": "refresh"})
+
+    monkeypatch.setattr(admin_auth_routes, "_provider_request", provider_request)
+    monkeypatch.setattr(admin_auth_routes, "verify_access_token", lambda _token: context)
+    response = TestClient(app).post(
+        "/api/v1/admin/auth/login",
+        json={"email": "m@example.test", "password": "password123"},
+    )
+
+    assert response.status_code == 403
+    assert response.json()["code"] == "ADMIN_FORBIDDEN"
+    assert calls[-1] == ("POST", "logout", "test-session")
+
+
 def test_unknown_route_does_not_return_a_stack_trace() -> None:
     response = TestClient(app).get("/not-a-route")
 
@@ -249,4 +309,12 @@ def test_developer_portal_shows_live_routes_and_migration_scope() -> None:
     assert "DEVELOPER PORTAL" in response.text
     assert "/api/v1/me" in response.text
     assert "Cakupan tiga aplikasi" in response.text
-    assert "BELUM TERSEDIA" in response.text
+    assert "API PARSIAL" in response.text
+
+
+def test_openapi_exposes_explicit_admin_auth_routes_only() -> None:
+    paths = TestClient(app).get("/openapi.json").json()["paths"]
+
+    assert paths["/api/v1/admin/auth/login"].keys() == {"post"}
+    assert paths["/api/v1/admin/auth/user"].keys() == {"get"}
+    assert paths["/api/v1/admin/auth/logout"].keys() == {"post"}

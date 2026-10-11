@@ -31,6 +31,12 @@ def get_authenticated_context(
     if credentials is None or credentials.scheme.lower() != "bearer":
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Authentication required.")
 
+    return verify_access_token(credentials.credentials)
+
+
+def verify_access_token(access_token: str) -> AuthenticatedContext:
+    """Verify a Supabase JWT and create a request-isolated RLS client."""
+
     try:
         # A fresh client per request is deliberate: auth headers must never be
         # shared between concurrent users. The configured DB key is the anon key;
@@ -39,10 +45,10 @@ def get_authenticated_context(
 
         url, anon_key = get_settings().require_database_auth()
         database = create_client(url, anon_key)
-        response = database.auth.get_user(credentials.credentials)
+        response = database.auth.get_user(access_token)
         user = response.user
         if user is not None:
-            database.postgrest.auth(credentials.credentials)
+            database.postgrest.auth(access_token)
     except Exception:  # Provider errors and invalid tokens are intentionally indistinguishable to clients.
         logger.warning("Supabase token verification failed")
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired access token.") from None
@@ -58,7 +64,7 @@ def get_authenticated_context(
         "user_metadata": getattr(user, "user_metadata", {}) or {},
     }
     return AuthenticatedContext(
-        user=identity, database=database, access_token=credentials.credentials
+        user=identity, database=database, access_token=access_token
     )
 
 

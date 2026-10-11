@@ -15,6 +15,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Resp
 
 from app.auth import get_current_user
 from app.auth_routes import router as auth_router
+from app.admin_auth import router as admin_auth_router
 from app.config import get_settings
 from app.favorites import router as favorites_router
 from app.kosts import router as kost_router
@@ -36,6 +37,7 @@ app = FastAPI(
         {"name": "auth", "description": "Adapter autentikasi Supabase yang dibatasi ke operasi eksplisit."},
         {"name": "kost", "description": "Katalog listing publik yang disetujui."},
         {"name": "favorites", "description": "Favorit pengguna terikat token dan RLS."},
+        {"name": "admin-auth", "description": "Login/session admin dengan role dari public.users."},
         {"name": "profile", "description": "Identitas pengguna dengan token Supabase tervalidasi."},
     ],
     docs_url="/docs",
@@ -45,6 +47,7 @@ app = FastAPI(
 app.include_router(kost_router)
 app.include_router(favorites_router)
 app.include_router(auth_router)
+app.include_router(admin_auth_router)
 
 
 def error_response(status_code: int, detail: str, code: str) -> JSONResponse:
