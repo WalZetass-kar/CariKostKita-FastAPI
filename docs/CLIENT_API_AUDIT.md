@@ -2,15 +2,15 @@
 
 Tanggal audit: 2026-10-11
 Sumber: pemanggilan jaringan, repository, route handler, DTO, dan migrasi lokal yang ada di tiga folder proyek.
-Status API FastAPI saat audit: `GET /health`, `GET /`, `GET /api/v1/me` saja. Semua endpoint domain di bawah **belum tersedia** kecuali tercantum eksplisit di `/openapi.json`.
+Status API FastAPI setelah fase awal: `GET /health`, `GET /`, `GET /settings`, `GET /latest-release`, `GET /api/v1/me`, katalog kost publik (list/detail), dan favorites (list/add/remove). Endpoint Android lainnya dan semua endpoint Admin di bawah **belum tersedia** kecuali tercantum eksplisit di `/openapi.json`.
 
 ## Ringkasan
 
 | Klien | Kebutuhan yang ditemukan | Sumber data saat ini | Catatan migrasi |
 | --- | --- | --- | --- |
 | Admin-Gue | Login, profil, sesi, dashboard/statistik, pencarian, CRUD kost/pemilik/pengguna, moderasi laporan, iklan, setting, akun admin, notifikasi, audit | Laravel API sebagian; fallback penyimpanan `data/db.json` lokal | Perlu migrasi auth/role dan seluruh operasi admin; fallback JSON harus dihapus setelah API parity |
-| Landing Page | Pengaturan publik dan URL rilis APK | Memanggil `/settings` dan `/latest-release`, dengan nilai fallback statis | Kontrak respons harus disepakati dan dibuat publik/read-only |
-| CariKostKita Android | Auth, profil, kost, favorit, chat/pesan realtime, laporan, blokir, survei, ulasan, analytics, crash report, storage, RPC | Supabase Auth, PostgREST, Storage, Realtime dipanggil langsung | Ini bukan migrasi Laravel: klien sekarang memanggil Supabase langsung; seluruh service/repository perlu adapter FastAPI |
+| Landing Page | Pengaturan publik dan URL rilis APK | FastAPI `/settings` dan `/latest-release`; nilai dapat dikonfigurasi lewat `PUBLIC_CONTACT_WHATSAPP` dan `PUBLIC_APK_URL` | Sudah terhubung pada source; verifikasi build/deploy landing tetap diperlukan |
+| CariKostKita Android | Auth, profil, kost, favorit, chat/pesan realtime, laporan, blokir, survei, ulasan, analytics, crash report, storage, RPC | Supabase Auth, PostgREST, Storage, Realtime dipanggil langsung; FastAPI kini punya katalog/favorites awal | Ini bukan migrasi Laravel: aplikasi belum diarahkan ke FastAPI; service/repository dan operasi non-katalog masih perlu adapter |
 
 ## Admin-Gue
 
@@ -100,6 +100,8 @@ Tidak ditemukan kebutuhan API untuk konten statis lainnya. API perlu menyediakan
 - Admin mengharapkan snapshot penuh `data` setelah mutasi; Android memakai DTO/response per resource.
 - Struktur Admin mencakup iklan, setting sistem, release APK, sesi, notifikasi, audit dan role marketing; tabel/policy Supabase untuk semua ini belum ditemukan di dua migrasi Android yang diperiksa.
 - Beberapa nama table pada Android muncul di migrasi (`users`, `kosts`, `chats`, `messages`, `reports`, `activity_logs`, `favorites`, dan fitur industri), tetapi definisi schema dasar produksi tidak ada di repo ini. Migrasi lokal bukan bukti bahwa migrasi sudah diterapkan pada Supabase production.
+- Pemeriksaan read-only pada database yang dikonfigurasi untuk FastAPI mengonfirmasi schema `kosts` produksi memakai `name`, `address`, `description`, `province`, `city`, `district`, dan `facilities`; kolom harga (`harga`, `price`, atau kandidat umum lain) tidak ada. DTO/migrasi Android mengharapkan `nama_kost`, `alamat`, `deskripsi`, `provinsi`, `kota`, `kecamatan`, `fasilitas`, dan `harga`. Karena itu API katalog tidak boleh langsung dipakai Android sebelum model harga/schema sumber diputuskan.
+- Anon read-only count untuk tabel `kosts` menghasilkan nol baris yang terlihat (ini bisa berarti tabel kosong **atau** RLS menyembunyikan semua baris; bukan bukti tidak ada data). API katalog sudah diuji dan mengembalikan respons kosong yang valid, tetapi belum membuktikan listing production dapat dibaca.
 
 ## Urutan implementasi yang disarankan
 

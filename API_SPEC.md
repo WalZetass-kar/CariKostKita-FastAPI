@@ -9,8 +9,15 @@ sebelum implementasi.
 Kontrak yang benar-benar aktif dan terlihat di `/docs`:
 
 - `GET /health` — publik, liveness layanan.
+- `GET /settings` — publik, nomor WhatsApp landing page.
+- `GET /latest-release` — publik, URL APK aktif.
 - `GET /api/v1/me` — memerlukan `Authorization: Bearer <Supabase access token>`;
   memverifikasi identitas melalui Supabase Auth.
+- `GET /api/v1/kost` dan `GET /api/v1/kost/{kost_id}` — hanya listing aktif
+  berstatus `APPROVED`; paginasi dibatasi maksimal 100 baris.
+- `GET /api/v1/favorites`, `POST /api/v1/favorites/{kost_id}`, dan
+  `DELETE /api/v1/favorites/{kost_id}` — terikat ke identitas JWT dan memakai
+  client Supabase terpisah per request agar token pengguna tidak tercampur.
 
 Endpoint lain di bawah adalah rancangan, bukan endpoint aktif. Aplikasi jangan
 menggunakannya sampai implementasi dan verifikasi RLS selesai.
@@ -20,7 +27,7 @@ Android tersedia di [`docs/CLIENT_API_AUDIT.md`](docs/CLIENT_API_AUDIT.md).
 
 ## Aturan
 
--   Base URL ditentukan setelah deployment.
+-   Base URL production: `https://carikostkitafastapi.vercel.app`.
 -   Endpoint privat memakai `Authorization: Bearer <access_token>`.
 -   Jangan menaruh token dalam query string.
 -   Jangan mengembalikan record database mentah jika ada kolom internal.

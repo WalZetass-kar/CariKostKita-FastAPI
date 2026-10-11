@@ -9,11 +9,14 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from fastapi import Depends, FastAPI, Request
+from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 
 from app.auth import get_current_user
+from app.config import get_settings
+from app.favorites import router as favorites_router
+from app.kosts import router as kost_router
 from app.portal import PORTAL_HTML
 
 logger = logging.getLogger("carikostkita_api")
@@ -22,9 +25,9 @@ app = FastAPI(
     title="CariKostKita API",
     version="0.2.0",
     description=(
-        "FastAPI backend CariKostKita. Saat ini tersedia health check dan validasi "
-        "access token Supabase. Endpoint domain belum tersedia dan tidak boleh "
-        "diasumsikan aktif sampai tercantum di OpenAPI."
+        "FastAPI backend CariKostKita. Menyediakan konfigurasi publik landing page, "
+        "health check, dan validasi access token Supabase. Endpoint domain lain "
+        "belum tersedia sampai tercantum di OpenAPI."
     ),
     openapi_tags=[
         {"name": "health", "description": "Pemeriksaan ketersediaan layanan."},
@@ -34,6 +37,8 @@ app = FastAPI(
     redoc_url="/redoc",
     openapi_url="/openapi.json",
 )
+app.include_router(kost_router)
+app.include_router(favorites_router)
 
 
 def error_response(status_code: int, detail: str, code: str) -> JSONResponse:
@@ -48,6 +53,15 @@ async def validation_exception_handler(
     return error_response(422, "Request validation failed.", "VALIDATION_ERROR")
 
 
+@app.exception_handler(HTTPException)
+async def http_exception_handler(_request: Request, exc: HTTPException) -> JSONResponse:
+    if isinstance(exc.detail, dict) and {"detail", "code"}.issubset(exc.detail):
+        content = exc.detail
+    else:
+        content = {"detail": exc.detail}
+    return JSONResponse(status_code=exc.status_code, content=content, headers=exc.headers)
+
+
 @app.exception_handler(Exception)
 async def unhandled_exception_handler(_request: Request, _exc: Exception) -> JSONResponse:
     # Keep exception details out of responses. Do not log headers or environment values.
@@ -55,10 +69,45 @@ async def unhandled_exception_handler(_request: Request, _exc: Exception) -> JSO
     return error_response(500, "An unexpected error occurred.", "INTERNAL_ERROR")
 
 
+@app.middleware("http")
+async def public_landing_cors(request: Request, call_next: Any) -> Response:
+    """Allow browser reads of public config without opening authenticated APIs to CORS."""
+    if request.url.path not in {"/settings", "/latest-release"}:
+        return await call_next(request)
+
+    if request.method == "OPTIONS":
+        response = Response(status_code=204)
+    else:
+        response = await call_next(request)
+    response.headers["Access-Control-Allow-Origin"] = "*"
+    response.headers["Access-Control-Allow-Methods"] = "GET, OPTIONS"
+    response.headers["Access-Control-Allow-Headers"] = "Accept, Content-Type"
+    response.headers["Access-Control-Max-Age"] = "600"
+    return response
+
+
 @app.get("/health", tags=["health"])
 async def health() -> dict[str, Any]:
     """Public liveness probe without database, storage, or configuration detail."""
     return {"status": "ok", "service": "carikostkita-api"}
+
+
+@app.get("/settings", tags=["public"])
+async def public_settings() -> dict[str, Any]:
+    """Public, non-sensitive settings consumed by the landing page."""
+    return {
+        "success": True,
+        "data": {"contact_whatsapp": get_settings().public_contact_whatsapp},
+    }
+
+
+@app.get("/latest-release", tags=["public"])
+async def latest_release() -> dict[str, Any]:
+    """Public APK download location consumed by the landing page."""
+    return {
+        "success": True,
+        "data": {"apk_url": get_settings().public_apk_url},
+    }
 
 
 @app.get("/favicon.ico", include_in_schema=False)

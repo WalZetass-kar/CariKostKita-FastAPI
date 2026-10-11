@@ -17,6 +17,16 @@ class Settings(BaseSettings):
     )
     supabase_storage_url: str | None = Field(default=None, validation_alias="SUPABASE_STORAGE_URL")
     supabase_storage_key: str | None = Field(default=None, validation_alias="SUPABASE_STORAGE_KEY")
+    public_contact_whatsapp: str = Field(
+        default="6281270008899", validation_alias="PUBLIC_CONTACT_WHATSAPP"
+    )
+    public_apk_url: str = Field(
+        default=(
+            "https://github.com/g-423/KosKita/releases/download/v1.0.0-beta/"
+            "CariKostKita-v1.0.0-beta.apk"
+        ),
+        validation_alias="PUBLIC_APK_URL",
+    )
 
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 

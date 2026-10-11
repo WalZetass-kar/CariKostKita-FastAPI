@@ -1,18 +1,27 @@
 import logging
+from dataclasses import dataclass
 from typing import Any
 
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
-from app.supabase_client import get_database_client
+from app.config import get_settings
 
 logger = logging.getLogger("carikostkita_api.auth")
 bearer_scheme = HTTPBearer(auto_error=False)
 
 
-def get_current_user(
+@dataclass(frozen=True)
+class AuthenticatedContext:
+    """Verified identity plus an isolated database client carrying that user's JWT."""
+
+    user: dict[str, Any]
+    database: Any
+
+
+def get_authenticated_context(
     credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
-) -> dict[str, Any]:
+) -> AuthenticatedContext:
     """Verify a Supabase access token against Supabase Auth.
 
     `get_user(token)` performs server-side verification. No request body claim
@@ -22,8 +31,17 @@ def get_current_user(
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Authentication required.")
 
     try:
-        response = get_database_client().auth.get_user(credentials.credentials)
+        # A fresh client per request is deliberate: auth headers must never be
+        # shared between concurrent users. The configured DB key is the anon key;
+        # all row access uses the verified user's bearer token and Supabase RLS.
+        from supabase import create_client
+
+        url, anon_key = get_settings().require_database_auth()
+        database = create_client(url, anon_key)
+        response = database.auth.get_user(credentials.credentials)
         user = response.user
+        if user is not None:
+            database.postgrest.auth(credentials.credentials)
     except Exception:  # Provider errors and invalid tokens are intentionally indistinguishable to clients.
         logger.warning("Supabase token verification failed")
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired access token.") from None
@@ -31,8 +49,16 @@ def get_current_user(
     if user is None:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired access token.")
 
-    return {
+    identity = {
         "id": str(user.id),
         "email": user.email,
         "email_confirmed_at": user.email_confirmed_at,
     }
+    return AuthenticatedContext(user=identity, database=database)
+
+
+def get_current_user(
+    context: AuthenticatedContext = Depends(get_authenticated_context),
+) -> dict[str, Any]:
+    """Public identity payload; never return the internal client or access token."""
+    return context.user
