@@ -596,6 +596,102 @@ def test_favorite_detail_requires_bearer() -> None:
     assert TestClient(app).get("/api/v1/favorites/kost-1").status_code == 401
 
 
+def test_chat_reads_require_bearer() -> None:
+    client = TestClient(app)
+    assert client.get("/api/v1/chats").status_code == 401
+    assert client.get("/api/v1/chats/00000000-0000-0000-0000-000000000001/messages").status_code == 401
+
+
+def test_chat_reads_scope_to_authenticated_participant_and_adapt_production_schema() -> None:
+    calls = []
+    chat_row = {
+        "id": "00000000-0000-0000-0000-000000000001",
+        "kost_id": "kost-1",
+        "user_id": "tenant-1",
+        "owner_id": "owner-1",
+        "last_message": "Halo",
+        "last_message_at": "2026-10-12T00:00:00Z",
+        "created_at": "2026-10-11T00:00:00Z",
+    }
+    message_row = {
+        "id": "message-1", "chat_id": chat_row["id"], "sender_id": "tenant-1",
+        "message": "Halo", "is_read": False, "created_at": "2026-10-12T00:00:00Z",
+    }
+
+    class Query:
+        def __init__(self, table):
+            self.table = table
+        def select(self, columns):
+            calls.append((self.table, "select", columns))
+            return self
+        def eq(self, column, value):
+            calls.append((self.table, "eq", column, value))
+            return self
+        def or_(self, expression):
+            calls.append((self.table, "or", expression))
+            return self
+        def order(self, column, **kwargs):
+            calls.append((self.table, "order", column, kwargs))
+            return self
+        def range(self, start, end):
+            calls.append((self.table, "range", start, end))
+            return self
+        def limit(self, value):
+            calls.append((self.table, "limit", value))
+            return self
+        def execute(self):
+            data = [chat_row] if self.table == "chats" else [message_row]
+            return type("Result", (), {"data": data})()
+
+    context = AuthenticatedContext(
+        user={"id": "tenant-1"},
+        database=type("Database", (), {"table": lambda _self, table: Query(table)})(),
+    )
+    app.dependency_overrides[get_authenticated_context] = lambda: context
+    try:
+        client = TestClient(app)
+        conversations = client.get("/api/v1/chats")
+        messages = client.get(f"/api/v1/chats/{chat_row['id']}/messages")
+    finally:
+        app.dependency_overrides.pop(get_authenticated_context, None)
+
+    assert conversations.status_code == 200
+    assert conversations.json()["data"][0]["user_id"] == "tenant-1"
+    assert conversations.json()["data"][0]["pencari_id"] == "tenant-1"
+    assert "unread_pencari" not in conversations.json()["data"][0]
+    assert messages.status_code == 200
+    assert messages.json()["data"] == [message_row]
+    assert ("chats", "or", "user_id.eq.tenant-1,owner_id.eq.tenant-1") in calls
+    assert ("messages", "eq", "chat_id", chat_row["id"]) in calls
+
+
+def test_chat_message_read_does_not_query_messages_for_nonparticipant() -> None:
+    queried_tables = []
+
+    class Query:
+        def __init__(self, table):
+            self.table = table
+            queried_tables.append(table)
+        def select(self, *_args): return self
+        def eq(self, *_args): return self
+        def or_(self, *_args): return self
+        def limit(self, *_args): return self
+        def execute(self): return type("Result", (), {"data": []})()
+
+    context = AuthenticatedContext(
+        user={"id": "unrelated-user"},
+        database=type("Database", (), {"table": lambda _self, table: Query(table)})(),
+    )
+    app.dependency_overrides[get_authenticated_context] = lambda: context
+    try:
+        response = TestClient(app).get("/api/v1/chats/00000000-0000-0000-0000-000000000001/messages")
+    finally:
+        app.dependency_overrides.pop(get_authenticated_context, None)
+
+    assert response.status_code == 404
+    assert queried_tables == ["chats"]
+
+
 def test_developer_portal_shows_live_routes_and_migration_scope() -> None:
     response = TestClient(app).get("/")
 
@@ -618,3 +714,6 @@ def test_openapi_exposes_explicit_admin_auth_routes_only() -> None:
     assert paths["/api/v1/admin/kosts/{kost_id}"].keys() == {"get"}
     assert paths["/api/v1/admin/users"].keys() == {"get"}
     assert paths["/api/v1/admin/users/{user_id}"].keys() == {"get"}
+    assert paths["/api/v1/chats"].keys() == {"get"}
+    assert paths["/api/v1/chats/{chat_id}"].keys() == {"get"}
+    assert paths["/api/v1/chats/{chat_id}/messages"].keys() == {"get"}

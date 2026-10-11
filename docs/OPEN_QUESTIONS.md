@@ -6,7 +6,7 @@ Status: **OPEN**
 
 1. Apakah Project A benar memakai Supabase Auth di produksi, atau Laravel Sanctum adalah mekanisme autentikasi resmi?
 2. Apa pemetaan identitas resmi antara `auth.uid()` dan `users.id`? Artefak saat ini menunjukkan UUID-style policy dan primary key `BIGSERIAL` Laravel.
-3. Tabel, kolom, enum, trigger, view, function, dan migration mana yang benar-benar ada di Project A produksi?
+3. Tabel, kolom, enum, trigger, view, function, dan migration mana yang benar-benar ada di Project A produksi? Schema runtime `chats` dan `messages` sudah diverifikasi terbatas; trigger/policy dan tabel lain masih perlu dicocokkan.
 4. Tabel mana yang RLS-nya aktif, dan policy efektif untuk anonymous, pencari, pemilik, moderator, admin, serta developer?
 5. Status kost apa yang boleh dibaca publik? Kombinasi `status`, `verification_status`, dan `location_verification` perlu aturan produk yang pasti.
 6. Role produksi yang valid apa saja? Khususnya status `developer`, `super_admin`, `moderator`, dan `marketing`.

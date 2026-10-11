@@ -53,6 +53,17 @@ Direktori moderasi pengguna tersedia pada `GET /api/v1/admin/users` dan
 kontak dasar, role, status aktif/verifikasi, dan waktu pembuatan; filter role
 dan status hanya menerima nilai yang didukung.
 
+Pembacaan chat tersedia pada `GET /api/v1/chats`,
+`GET /api/v1/chats/{chat_id}`, dan
+`GET /api/v1/chats/{chat_id}/messages`. Semua route memerlukan bearer token,
+membatasi query ke `user_id`/`owner_id` dari identitas terverifikasi, dan tetap
+mengirim token itu ke Supabase agar RLS berlaku. Adapter memetakan `user_id`
+produksi ke alias `pencari_id` untuk DTO Android lama. Implementasi ini hanya
+baca; pembuatan chat/pesan, penandaan dibaca, dan realtime belum dimigrasikan.
+Kolom chat/pesan yang dipakai telah diperiksa dengan query schema `limit(0)`
+tanpa membaca isi percakapan. Endpoint baru masih lokal sampai fase deploy dan
+uji autentikasi produksi selesai.
+
 Inventaris lengkap pemanggilan API pada Admin-Gue, Landing Page, dan aplikasi
 Android tersedia di [`docs/CLIENT_API_AUDIT.md`](docs/CLIENT_API_AUDIT.md).
 

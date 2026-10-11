@@ -1,12 +1,12 @@
 # Audit Schema dan Akses — Tahap 0
 
-Status: **PARTIAL / BLOCKED oleh akses dashboard**  
-Tanggal audit: 11 Oktober 2026  
-Metode: inspeksi read-only atas artefak lokal. Tidak ada query atau perubahan ke Supabase.
+Status: **PARTIAL / kebijakan RLS dan konfigurasi tetap perlu konfirmasi dashboard**
+Tanggal audit: 12 Oktober 2026
+Metode: inspeksi source dan query schema read-only `limit(0)` ke Supabase; tidak membaca record atau mengubah database.
 
 ## Batas verifikasi
 
-Schema di bawah berasal dari `../Laravel APi/supabase_project_a_schema.sql` dan migrasi pada repository Android. Keduanya adalah artefak source, **bukan** pembuktian bahwa migration telah dijalankan pada Supabase Project A. URL/key, data aktual, Auth settings, status RLS, policy aktif, dan bucket aktual harus diverifikasi di dashboard Supabase; semuanya berstatus `UNKNOWN` sampai itu dilakukan.
+Schema di bawah sebagian berasal dari source/migrasi Android dan sebagian diperiksa langsung melalui PostgREST schema validation (`limit(0)`) memakai key konfigurasi FastAPI. Pemeriksaan ini membuktikan keberadaan/ketiadaan kolom yang diuji, tetapi tidak membuktikan data terlihat, status RLS, policy efektif, trigger, Auth settings, atau bucket. Hal-hal tersebut tetap perlu konfirmasi dashboard dan token pengguna.
 
 ## Model data yang teridentifikasi
 
@@ -27,6 +27,13 @@ Schema di bawah berasal dari `../Laravel APi/supabase_project_a_schema.sql` dan 
 | Kost pemilik | `kosts` | `owner_id` wajib dibandingkan dengan identitas terverifikasi. |
 | Favorit | `favorites` | Relasi user dan kost perlu dikonfirmasi dari migration aktual. |
 | Chat | `chats`, `messages` | Hanya peserta percakapan yang boleh membaca/menulis. |
+
+### Hasil verifikasi schema runtime (12 Oktober 2026)
+
+- `chats`: kolom `id`, `kost_id`, `user_id`, `owner_id`, `created_at`, `last_message`, dan `last_message_at` berhasil divalidasi.
+- `messages`: kolom `id`, `chat_id`, `sender_id`, `message`, `is_read`, dan `created_at` berhasil divalidasi.
+- `chats.pencari_id`, `unread_pencari`, `unread_owner`, `nama_kost`, dan `thumbnail_url` tidak ada pada schema produksi yang diuji. Migrasi dan DTO Android mengasumsikan nama-nama tersebut, sehingga bukan kontrak produksi.
+- Query ini hanya memeriksa nama kolom dan memakai `limit(0)`; tidak ada isi chat/pesan yang dibaca. Status policy/trigger produksi belum diverifikasi.
 
 ## Auth dan role yang ditemukan
 
