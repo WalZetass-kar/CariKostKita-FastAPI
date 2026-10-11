@@ -61,8 +61,9 @@ mengirim token itu ke Supabase agar RLS berlaku. Adapter memetakan `user_id`
 produksi ke alias `pencari_id` untuk DTO Android lama. Implementasi ini hanya
 baca; pembuatan chat/pesan, penandaan dibaca, dan realtime belum dimigrasikan.
 Kolom chat/pesan yang dipakai telah diperiksa dengan query schema `limit(0)`
-tanpa membaca isi percakapan. Endpoint baru masih lokal sampai fase deploy dan
-uji autentikasi produksi selesai.
+tanpa membaca isi percakapan. Endpoint sudah dideploy lewat commit `a588518`;
+OpenAPI production menampilkannya dan request tanpa bearer menghasilkan 401.
+Query menggunakan token peserta belum diuji terhadap akun produksi.
 
 Inventaris lengkap pemanggilan API pada Admin-Gue, Landing Page, dan aplikasi
 Android tersedia di [`docs/CLIENT_API_AUDIT.md`](docs/CLIENT_API_AUDIT.md).

@@ -2,7 +2,7 @@
 
 Tanggal audit: 2026-10-12
 Sumber: pemanggilan jaringan, repository, route handler, DTO, dan migrasi lokal yang ada di tiga folder proyek.
-Status API FastAPI: health, landing settings/release, auth adapter, identitas, profil sendiri (read/provision/update), katalog kost publik, favorites, admin kost/pengguna read-only, serta chat/pesan read-only. Chat endpoints baru masih lokal dan belum deploy; seluruh mutasi chat, realtime, serta fitur lain tetap belum tersedia kecuali tercantum eksplisit di `/openapi.json`.
+Status API FastAPI: health, landing settings/release, auth adapter, identitas, profil sendiri (read/provision/update), katalog kost publik, favorites, admin kost/pengguna read-only, serta chat/pesan read-only. Chat read endpoints sudah dideploy dan diverifikasi muncul di OpenAPI production; request tanpa token mengembalikan 401. Query dengan token peserta belum diuji; mutasi chat, realtime, serta fitur lain tetap belum tersedia kecuali tercantum eksplisit di `/openapi.json`.
 
 ## Ringkasan
 
@@ -10,7 +10,7 @@ Status API FastAPI: health, landing settings/release, auth adapter, identitas, p
 | --- | --- | --- | --- |
 | Admin-Gue | Login, profil, sesi, dashboard/statistik, pencarian, CRUD kost/pemilik/pengguna, moderasi laporan, iklan, setting, akun admin, notifikasi, audit | Source masih Laravel API dan fallback `data/db.json`; FastAPI menyediakan adapter auth serta baca kost/pengguna, belum dipakai source | Endpoint baca moderasi tersedia sebagai fase awal; BFF/data lain, mutasi, role mapping dan seluruh operasi admin masih perlu parity; jangan hapus fallback sebelum verifikasi |
 | Landing Page | Pengaturan publik dan URL rilis APK | FastAPI `/settings` dan `/latest-release`; nilai dapat dikonfigurasi lewat `PUBLIC_CONTACT_WHATSAPP` dan `PUBLIC_APK_URL` | Sudah terhubung pada source; verifikasi build/deploy landing tetap diperlukan |
-| CariKostKita Android | Auth, profil, kost, favorit, chat/pesan realtime, laporan, blokir, survei, ulasan, analytics, crash report, storage, RPC | Perubahan lokal mengarahkan Auth, bootstrap/edit/lookup profil sendiri, dan favorit ke FastAPI; chat saat ini masih memakai PostgREST langsung. FastAPI kini memiliki adapter baca chat/pesan yang belum di-deploy; tulis/realtime masih langsung | Perubahan klien belum dipush/dirilis; Android build belum dapat diverifikasi karena SDK tidak terpasang; perlu compile dan uji sesi/RLS di perangkat |
+| CariKostKita Android | Auth, profil, kost, favorit, chat/pesan realtime, laporan, blokir, survei, ulasan, analytics, crash report, storage, RPC | Perubahan lokal mengarahkan Auth, bootstrap/edit/lookup profil sendiri, dan favorit ke FastAPI; chat saat ini masih memakai PostgREST langsung. FastAPI menyediakan adapter baca chat/pesan; tulis/realtime masih langsung | Perubahan klien belum dipush/dirilis; Android build belum dapat diverifikasi karena SDK tidak terpasang; query ber-token dan RLS perlu diuji sebelum integrasi chat |
 
 ## Admin-Gue
 
