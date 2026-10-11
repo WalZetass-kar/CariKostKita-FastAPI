@@ -79,6 +79,74 @@ def read_my_profile(
     return {"data": _profile(rows[0])}
 
 
+@router.put("")
+def provision_my_profile(
+    profile: ProfileUpdate,
+    context: AuthenticatedContext = Depends(get_authenticated_context),
+) -> dict[str, Any]:
+    """Idempotently provision a missing profile without accepting identity or role claims."""
+
+    try:
+        existing = (
+            context.database.table("users")
+            .select(PROFILE_COLUMNS)
+            .eq("id", context.user["id"])
+            .limit(1)
+            .execute()
+            .data
+            or []
+        )
+    except Exception as exc:
+        raise _unavailable() from exc
+    if existing:
+        return {"data": _profile(existing[0])}
+
+    changes = profile.model_dump(exclude_unset=True)
+    email = context.user.get("email")
+    app_metadata = context.user.get("app_metadata") or {}
+    provider = str(app_metadata.get("provider", "email")).lower()
+    row: dict[str, Any] = {
+        "id": context.user["id"],
+        "email": email,
+        "name": (changes.pop("nama", None) or (email.split("@", 1)[0] if email else "Pengguna"))[:100],
+        # Never take role/status from request data; this account starts with least privilege.
+        "role": "user",
+        "is_active": True,
+        "auth_provider": "GOOGLE" if provider == "google" else "EMAIL",
+    }
+    row.update({key: value for key, value in changes.items()})
+    try:
+        created = (
+            context.database.table("users")
+            .insert(row)
+            .select(PROFILE_COLUMNS)
+            .limit(1)
+            .execute()
+            .data
+            or []
+        )
+    except Exception:
+        # A concurrent login may have inserted the same profile; return it only
+        # after an RLS-scoped read using this exact authenticated identity.
+        try:
+            created = (
+                context.database.table("users")
+                .select(PROFILE_COLUMNS)
+                .eq("id", context.user["id"])
+                .limit(1)
+                .execute()
+                .data
+                or []
+            )
+        except Exception as exc:
+            raise _unavailable() from exc
+        if not created:
+            raise _unavailable()
+    if not created:
+        raise _unavailable()
+    return {"data": _profile(created[0])}
+
+
 @router.patch("")
 def update_my_profile(
     update: ProfileUpdate,

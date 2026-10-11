@@ -1,4 +1,6 @@
 from fastapi.testclient import TestClient
+import pytest
+from pydantic import ValidationError
 
 import app.kosts as kost_routes
 import app.auth_routes as auth_routes
@@ -356,6 +358,52 @@ def test_self_profile_update_allowlist_cannot_change_role() -> None:
     assert result["data"]["role"] == "user"
 
 
+def test_profile_provision_uses_auth_identity_and_least_privilege() -> None:
+    calls = []
+
+    class Query:
+        def __init__(self):
+            self.payload = None
+        def select(self, _columns): return self
+        def eq(self, column, value):
+            calls.append(("filter", column, value))
+            return self
+        def limit(self, _value): return self
+        def insert(self, payload):
+            self.payload = payload
+            calls.append(("insert", payload))
+            return self
+        def execute(self):
+            data = [] if self.payload is None else [{
+                **self.payload, "phone": None, "verification_status": None, "created_at": None,
+            }]
+            return type("Result", (), {"data": data})()
+
+    query = Query()
+    context = AuthenticatedContext(
+        user={"id": "auth-user-7", "email": "person@example.test", "app_metadata": {"provider": "google"}},
+        database=type("Database", (), {"table": lambda _self, _name: query})(),
+    )
+
+    result = profile_routes.provision_my_profile(profile_routes.ProfileUpdate(nama="Person"), context)
+
+    insert = next(args[0] for kind, *args in calls if kind == "insert")
+    assert insert["id"] == "auth-user-7"
+    assert insert["email"] == "person@example.test"
+    assert insert["role"] == "user"
+    assert insert["is_active"] is True
+    assert insert["auth_provider"] == "GOOGLE"
+    assert "verification_status" not in insert
+    assert result["data"]["nama"] == "Person"
+
+
+def test_profile_payload_rejects_role_and_identity_claims() -> None:
+    with pytest.raises(ValidationError):
+        profile_routes.ProfileUpdate.model_validate({
+            "nama": "Person", "id": "someone-else", "role": "admin", "is_active": True,
+        })
+
+
 def test_unknown_route_does_not_return_a_stack_trace() -> None:
     response = TestClient(app).get("/not-a-route")
 
@@ -386,4 +434,4 @@ def test_openapi_exposes_explicit_admin_auth_routes_only() -> None:
     assert paths["/api/v1/admin/auth/login"].keys() == {"post"}
     assert paths["/api/v1/admin/auth/user"].keys() == {"get"}
     assert paths["/api/v1/admin/auth/logout"].keys() == {"post"}
-    assert paths["/api/v1/me/profile"].keys() == {"get", "patch"}
+    assert paths["/api/v1/me/profile"].keys() == {"get", "put", "patch"}

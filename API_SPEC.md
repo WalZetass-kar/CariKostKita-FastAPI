@@ -28,8 +28,10 @@ Kontrak yang benar-benar aktif dan terlihat di `/docs`:
   `developer`/`admin`/`moderator`; `developer` dipetakan ke `super_admin`.
   Role `marketing` sengaja ditolak karena belum ada di schema/migrasi tepercaya.
 
-`GET|PATCH /api/v1/me/profile` membaca atau mengubah profil sendiri melalui
-JWT terverifikasi dan RLS. Response memetakan kolom database `name` menjadi
+`GET|PUT|PATCH /api/v1/me/profile` membaca profil sendiri, membuat profil
+yang belum ada secara idempoten, atau mengubah profil sendiri melalui JWT
+terverifikasi dan RLS. Provisioning selalu mengikat ID/email dari token dan
+memasang role awal `user`. Response memetakan kolom database `name` menjadi
 `nama` untuk kompatibilitas klien. Field yang dapat diubah hanya `nama`,
 `no_hp`, `bio`, dan `avatar_url`; role, status akun, dan verifikasi tidak bisa
 diubah melalui endpoint ini.
@@ -67,6 +69,7 @@ Android tersedia di [`docs/CLIENT_API_AUDIT.md`](docs/CLIENT_API_AUDIT.md).
   -------- -------------- ------- ----------------------------------
   GET      `/api/v1/me`          Login   Identitas auth terverifikasi
   GET      `/api/v1/me/profile`  Login   Profil pengguna aktif sendiri
+  PUT      `/api/v1/me/profile`  Login   Provision profil sendiri
   PATCH    `/api/v1/me/profile` Login   Ubah field profil yang diizinkan
 
 ## Kost
