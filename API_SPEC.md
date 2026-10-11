@@ -48,6 +48,11 @@ Admin read-only awal tersedia pada `GET /api/v1/admin/kosts` dan
 dan mengikuti RLS. Respons memakai kolom schema `kosts` aktual; endpoint ini
 belum menggantikan seluruh kontrak BFF Admin-Gue.
 
+Direktori moderasi pengguna tersedia pada `GET /api/v1/admin/users` dan
+`GET /api/v1/admin/users/{user_id}`. Field response dibatasi ke identitas,
+kontak dasar, role, status aktif/verifikasi, dan waktu pembuatan; filter role
+dan status hanya menerima nilai yang didukung.
+
 Inventaris lengkap pemanggilan API pada Admin-Gue, Landing Page, dan aplikasi
 Android tersedia di [`docs/CLIENT_API_AUDIT.md`](docs/CLIENT_API_AUDIT.md).
 

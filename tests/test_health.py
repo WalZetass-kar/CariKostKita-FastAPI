@@ -6,6 +6,7 @@ import app.kosts as kost_routes
 import app.auth_routes as auth_routes
 import app.admin_auth as admin_auth_routes
 import app.admin_kosts as admin_kost_routes
+import app.admin_users as admin_user_routes
 import app.profiles as profile_routes
 from app.auth import AuthenticatedContext, get_authenticated_context
 from main import app
@@ -407,6 +408,55 @@ def test_admin_kost_listing_rejects_non_admin_role() -> None:
     assert response.status_code == 403
 
 
+def test_admin_user_listing_uses_staff_identity_and_allowlisted_filters() -> None:
+    calls = []
+
+    class Query:
+        def __init__(self, columns):
+            self.columns = columns
+        def select(self, columns):
+            self.columns = columns
+            return self
+        def eq(self, column, value):
+            calls.append((self.columns, column, value))
+            return self
+        def ilike(self, column, value):
+            calls.append((self.columns, column, value))
+            return self
+        def order(self, *_args, **_kwargs): return self
+        def range(self, *_args): return self
+        def limit(self, *_args): return self
+        def execute(self):
+            if self.columns == "id,email,name,role,is_active":
+                return type("Result", (), {"data": [{
+                    "id": "admin-1", "email": "a@example.test", "name": "A",
+                    "role": "moderator", "is_active": True,
+                }]})()
+            return type("Result", (), {"data": [{
+                "id": "owner-1", "email": "o@example.test", "name": "Owner",
+                "role": "owner", "no_hp": "0812", "avatar_url": None,
+                "is_active": True, "verification_status": "PENDING", "created_at": None,
+            }]})()
+
+    context = AuthenticatedContext(
+        user={"id": "admin-1"},
+        database=type("Database", (), {"table": lambda _self, _name: Query("")})(),
+    )
+    app.dependency_overrides[get_authenticated_context] = lambda: context
+    try:
+        response = TestClient(app).get(
+            "/api/v1/admin/users?role=owner&verification_status=PENDING&q=Own"
+        )
+    finally:
+        app.dependency_overrides.pop(get_authenticated_context, None)
+
+    assert response.status_code == 200
+    assert response.json()["data"][0]["id"] == "owner-1"
+    assert ("id,email,name,role,is_active", "id", "admin-1") in calls
+    assert (admin_user_routes.ADMIN_USER_COLUMNS, "role", "owner") in calls
+    assert (admin_user_routes.ADMIN_USER_COLUMNS, "verification_status", "PENDING") in calls
+
+
 def test_self_profile_uses_verified_identity_and_maps_real_schema_columns() -> None:
     calls = []
 
@@ -566,3 +616,5 @@ def test_openapi_exposes_explicit_admin_auth_routes_only() -> None:
     assert paths["/api/v1/favorites/{kost_id}"].keys() == {"get", "post", "delete"}
     assert paths["/api/v1/admin/kosts"].keys() == {"get"}
     assert paths["/api/v1/admin/kosts/{kost_id}"].keys() == {"get"}
+    assert paths["/api/v1/admin/users"].keys() == {"get"}
+    assert paths["/api/v1/admin/users/{user_id}"].keys() == {"get"}
