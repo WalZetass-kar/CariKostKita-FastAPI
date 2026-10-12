@@ -181,4 +181,7 @@ async def update_password(
 async def logout(
     context: AuthenticatedContext = Depends(get_authenticated_context),
 ) -> Response:
-    return await _provider_request("POST", "logout", access_token=context.access_token)
+    # Keep other devices signed in; global is Supabase's default when omitted.
+    return await _provider_request(
+        "POST", "logout", params={"scope": "local"}, access_token=context.access_token
+    )

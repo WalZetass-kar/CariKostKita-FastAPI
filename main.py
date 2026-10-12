@@ -15,15 +15,36 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Resp
 
 from app.auth import get_current_user
 from app.auth_routes import router as auth_router
+from app.activity_logs import admin_router as admin_activity_logs_router
+from app.activity_logs import me_router as my_activity_logs_router
+from app.analytics import router as analytics_router
+from app.crash_reports import router as crash_reports_router
 from app.admin_auth import router as admin_auth_router
+from app.admin_analytics import router as admin_analytics_router
 from app.admin_kosts import router as admin_kosts_router
 from app.admin_users import router as admin_users_router
+from app.admin_overview import router as admin_overview_router
+from app.admin_ads import router as admin_ads_router
+from app.admin_reports import router as admin_reports_router
+from app.admin_search import router as admin_search_router
+from app.storage import router as storage_router
 from app.chats import router as chats_router
 from app.config import get_settings
 from app.favorites import router as favorites_router
 from app.kosts import router as kost_router
 from app.portal import PORTAL_HTML
 from app.profiles import router as profile_router
+from app.reports import router as reports_router
+from app.blocks import router as blocks_router
+from app.contacts import router as contacts_router
+from app.user_reports import router as user_reports_router
+from app.surveys import router as surveys_router
+from app.reviews import router as reviews_router
+from app.owner_verifications import router as owner_verifications_router
+from app.admin_owner_verifications import router as admin_owner_verifications_router
+from app.owner_kosts import router as owner_kosts_router
+from app.owner_stats import router as owner_stats_router
+from app.unread_messages import router as unread_messages_router
 
 logger = logging.getLogger("carikostkita_api")
 
@@ -43,22 +64,55 @@ app = FastAPI(
         {"name": "favorites", "description": "Favorit pengguna terikat token dan RLS."},
         {"name": "chats", "description": "Kontrak baca chat; dinonaktifkan sampai Auth UUID terpetakan aman ke ID numerik aplikasi."},
         {"name": "admin-auth", "description": "Login/session admin dengan role dari public.users."},
+        {"name": "analytics", "description": "Ingestion event produk; identitas pengguna diturunkan dari bearer token."},
+        {"name": "crash-reports", "description": "Ingestion crash Android terbatas dengan actor dari identity bridge."},
         {"name": "admin-kosts", "description": "Pembacaan data moderasi dengan role admin dan RLS Supabase."},
-        {"name": "admin-users", "description": "Daftar pengguna admin baca-saja dengan role dan RLS Supabase."},
+        {"name": "admin-users", "description": "Direktori hanya admin; moderasi ter-audit memeriksa role staf dan RPC."},
+        {"name": "admin-overview", "description": "Agregat jumlah data untuk admin/developer aktif melalui JWT dan RLS Supabase."},
+        {"name": "admin-analytics", "description": "Agregat telemetry untuk admin/developer aktif; detail crash tidak pernah dikembalikan."},
+        {"name": "admin-ads", "description": "Inventaris iklan read-only untuk admin/developer melalui JWT dan RLS Supabase."},
         {"name": "profile", "description": "Identitas pengguna dengan token Supabase tervalidasi."},
+        {"name": "surveys", "description": "Permintaan survei peserta dengan identitas dan transisi status terikat RLS."},
+        {"name": "reviews", "description": "Baca ulasan kost publik dan kirim ulasan setelah survei selesai."},
+        {"name": "owner-verification", "description": "Pengajuan verifikasi pemilik dengan user ID dan status ditentukan server."},
+        {"name": "owner-kosts", "description": "Status listing kost yang hanya dimiliki pengguna aktif berdasarkan identity bridge dan RLS."},
+        {"name": "owner-stats", "description": "Agregat favorit listing pemilik; owner diturunkan dari identity bridge, bukan parameter klien."},
+        {"name": "notifications", "description": "Ringkasan notifikasi pesan yang dibatasi ke peserta melalui JWT dan RLS."},
+        {"name": "admin-owner-verifications", "description": "Antrean dan moderasi permohonan pemilik dengan role admin tepercaya dan RLS."},
     ],
     docs_url="/docs",
     redoc_url="/redoc",
     openapi_url="/openapi.json",
 )
 app.include_router(kost_router)
+app.include_router(storage_router)
 app.include_router(favorites_router)
 app.include_router(chats_router)
 app.include_router(auth_router)
+app.include_router(my_activity_logs_router)
+app.include_router(admin_activity_logs_router)
+app.include_router(analytics_router)
+app.include_router(crash_reports_router)
 app.include_router(admin_auth_router)
+app.include_router(admin_analytics_router)
 app.include_router(admin_kosts_router)
 app.include_router(admin_users_router)
+app.include_router(admin_overview_router)
+app.include_router(admin_ads_router)
+app.include_router(admin_reports_router)
+app.include_router(admin_search_router)
 app.include_router(profile_router)
+app.include_router(reports_router)
+app.include_router(blocks_router)
+app.include_router(contacts_router)
+app.include_router(user_reports_router)
+app.include_router(surveys_router)
+app.include_router(reviews_router)
+app.include_router(owner_verifications_router)
+app.include_router(admin_owner_verifications_router)
+app.include_router(owner_kosts_router)
+app.include_router(owner_stats_router)
+app.include_router(unread_messages_router)
 
 
 def error_response(status_code: int, detail: str, code: str) -> JSONResponse:

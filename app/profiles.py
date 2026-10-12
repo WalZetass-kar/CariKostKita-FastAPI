@@ -15,7 +15,7 @@ router = APIRouter(prefix="/api/v1/me/profile", tags=["profile"])
 
 PROFILE_COLUMNS = (
     "id,email,name,role,no_hp,phone,avatar_url,bio,is_active,"
-    "verification_status,auth_provider,created_at"
+    "verification_status,catatan_revisi,auth_provider,created_at"
 )
 
 
@@ -43,6 +43,7 @@ def _profile(row: dict[str, Any]) -> dict[str, Any]:
         "bio": row.get("bio"),
         "is_active": row.get("is_active"),
         "verification_status": row.get("verification_status"),
+        "catatan_revisi": row.get("catatan_revisi"),
         "auth_provider": row.get("auth_provider"),
         "created_at": row.get("created_at"),
     }
@@ -76,7 +77,10 @@ def read_my_profile(
     except Exception as exc:
         raise _unavailable() from exc
     if not rows:
-        raise HTTPException(status_code=404, detail="Profile not found.")
+        raise HTTPException(
+            status_code=404,
+            detail={"detail": "Profile not found.", "code": "PROFILE_NOT_FOUND"},
+        )
     return {"data": _profile(rows[0])}
 
 
@@ -137,5 +141,8 @@ def update_my_profile(
     except Exception as exc:
         raise _unavailable() from exc
     if not rows:
-        raise HTTPException(status_code=404, detail="Profile not found.")
+        raise HTTPException(
+            status_code=404,
+            detail={"detail": "Profile not found.", "code": "PROFILE_NOT_FOUND"},
+        )
     return {"data": _profile(rows[0])}

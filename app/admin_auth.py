@@ -8,12 +8,19 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.responses import JSONResponse, Response
+from pydantic import BaseModel, Field
 
 from app.auth import AuthenticatedContext, get_app_user_id, get_authenticated_context, verify_access_token
 from app.auth_routes import Credentials, _provider_request
 
 logger = logging.getLogger("carikostkita_api.admin_auth")
 router = APIRouter(prefix="/api/v1/admin/auth", tags=["admin-auth"])
+
+
+class AdminPasswordChange(BaseModel):
+    currentPassword: str = Field(min_length=1, max_length=1024)
+    newPassword: str = Field(min_length=8, max_length=1024)
+    confirmPassword: str = Field(min_length=1, max_length=1024)
 
 ROLE_TO_ADMIN = {
     "developer": "super_admin",
@@ -61,6 +68,17 @@ def get_admin_context(
     """Require a trusted, active admin profile before any admin data operation."""
 
     _admin_profile(context)
+    return context
+
+
+def get_admin_management_context(
+    context: AuthenticatedContext = Depends(get_authenticated_context),
+) -> AuthenticatedContext:
+    """Require an active admin/developer for management and directory endpoints."""
+
+    profile = _admin_profile(context)
+    if profile["role"] not in {"admin", "super_admin"}:
+        raise HTTPException(status_code=403, detail="Administrator access is required.")
     return context
 
 
@@ -116,8 +134,81 @@ async def read_admin_user(
     return {"data": _admin_profile(context)}
 
 
+@router.post("/password")
+async def change_admin_password(
+    request: AdminPasswordChange,
+    context: AuthenticatedContext = Depends(get_admin_context),
+) -> Response:
+    """Verify the current credential, then update the authenticated Supabase user."""
+    if request.newPassword != request.confirmPassword:
+        return JSONResponse(
+            status_code=422,
+            content={"detail": "Konfirmasi password baru tidak cocok.", "code": "PASSWORD_CONFIRMATION_MISMATCH"},
+        )
+    if request.newPassword == request.currentPassword:
+        return JSONResponse(
+            status_code=422,
+            content={"detail": "Password baru harus berbeda dari password saat ini.", "code": "PASSWORD_UNCHANGED"},
+        )
+
+    email = context.user.get("email")
+    if not email:
+        raise HTTPException(status_code=409, detail="Akun ini tidak memiliki kredensial email-password.")
+
+    verification = await _provider_request(
+        "POST",
+        "token",
+        params={"grant_type": "password"},
+        body={"email": email, "password": request.currentPassword},
+    )
+    if verification.status_code >= 400:
+        if verification.status_code not in {400, 401, 422}:
+            return verification
+        return JSONResponse(
+            status_code=400,
+            content={"detail": "Password saat ini salah atau tidak dapat diverifikasi.", "code": "CURRENT_PASSWORD_INVALID"},
+        )
+
+    temporary_token = None
+    try:
+        try:
+            payload = json.loads(verification.body)
+            temporary_token = payload.get("access_token")
+        except (TypeError, ValueError):
+            payload = {}
+        if not temporary_token:
+            logger.warning("Supabase Auth credential verification returned no session")
+            return JSONResponse(
+                status_code=503,
+                content={"detail": "Verifikasi password sementara tidak tersedia.", "code": "PASSWORD_VERIFY_UNAVAILABLE"},
+            )
+        return await _provider_request(
+            "PUT",
+            "user",
+            body={"password": request.newPassword},
+            access_token=context.access_token,
+        )
+    finally:
+        if temporary_token:
+            await _provider_request(
+                "POST", "logout", params={"scope": "local"}, access_token=temporary_token
+            )
+
+
 @router.post("/logout", status_code=204)
 async def admin_logout(
     context: AuthenticatedContext = Depends(get_authenticated_context),
 ) -> Response:
-    return await _provider_request("POST", "logout", access_token=context.access_token)
+    return await _provider_request(
+        "POST", "logout", params={"scope": "local"}, access_token=context.access_token
+    )
+
+
+@router.post("/sessions/revoke-others", status_code=204)
+async def revoke_other_admin_sessions(
+    context: AuthenticatedContext = Depends(get_admin_context),
+) -> Response:
+    """Revoke refresh-token sessions on other devices without ending this one."""
+    return await _provider_request(
+        "POST", "logout", params={"scope": "others"}, access_token=context.access_token
+    )

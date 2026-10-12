@@ -1,18 +1,27 @@
-"""Read-only admin user directory, bounded by verified role and Supabase RLS."""
+"""Admin user directory and staff-moderated user changes under Supabase RLS."""
 
 from __future__ import annotations
 
 import logging
 from typing import Any, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, status
+from pydantic import BaseModel, ConfigDict, Field
 
-from app.admin_auth import get_admin_context
+from app.admin_auth import get_admin_context, get_admin_management_context
 from app.auth import AuthenticatedContext
 
 logger = logging.getLogger("carikostkita_api.admin_users")
 router = APIRouter(prefix="/api/v1/admin/users", tags=["admin-users"])
-ADMIN_USER_COLUMNS = "id,email,name,role,no_hp,avatar_url,is_active,verification_status,created_at"
+ADMIN_USER_COLUMNS = "id,email,name,role,no_hp,avatar_url,bio,is_active,verification_status,catatan_revisi,created_at"
+
+
+class UserModeration(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    role: Literal["user", "moderator"] | None = None
+    is_active: bool | None = None
+    reason: str | None = Field(default=None, max_length=1000)
 
 
 def _unavailable() -> HTTPException:
@@ -25,7 +34,7 @@ def _unavailable() -> HTTPException:
 
 @router.get("")
 def list_admin_users(
-    context: AuthenticatedContext = Depends(get_admin_context),
+    context: AuthenticatedContext = Depends(get_admin_management_context),
     q: str | None = Query(default=None, max_length=100),
     role: Literal["user", "owner", "admin", "moderator", "developer"] | None = None,
     verification_status: Literal["PENDING", "APPROVED", "REJECTED", "REVISION_REQUIRED"] | None = None,
@@ -33,7 +42,7 @@ def list_admin_users(
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=100),
 ) -> dict[str, Any]:
-    """List staff-visible users without accepting an identity or role from the client."""
+    """List admin-visible users without accepting an identity or role from the client."""
 
     query = context.database.table("users").select(ADMIN_USER_COLUMNS)
     if role:
@@ -60,9 +69,9 @@ def list_admin_users(
 @router.get("/{user_id}")
 def read_admin_user(
     user_id: str,
-    context: AuthenticatedContext = Depends(get_admin_context),
+    context: AuthenticatedContext = Depends(get_admin_management_context),
 ) -> dict[str, Any]:
-    """Read one user record via the current staff member's JWT/RLS context."""
+    """Read one user record via the current administrator's JWT/RLS context."""
 
     try:
         rows = (
@@ -79,3 +88,38 @@ def read_admin_user(
     if not rows:
         raise HTTPException(status_code=404, detail="User not found.")
     return {"data": rows[0]}
+
+
+@router.patch("/{user_id}")
+def moderate_admin_user(
+    request: UserModeration,
+    user_id: int = Path(ge=1),
+    context: AuthenticatedContext = Depends(get_admin_context),
+) -> dict[str, bool]:
+    """Change one supported user field through an audited, identity-bound RPC."""
+
+    if (request.role is None) == (request.is_active is None):
+        raise HTTPException(status_code=422, detail="Exactly one of role or is_active is required.")
+    try:
+        context.database.rpc(
+            "admin_moderate_user",
+            {
+                "p_target_user_id": user_id,
+                "p_role": request.role,
+                "p_is_active": request.is_active,
+                "p_reason": request.reason,
+            },
+        ).execute()
+    except Exception as exc:
+        code = getattr(exc, "code", None)
+        if code == "P0002":
+            raise HTTPException(
+                status_code=404,
+                detail={"detail": "User not found.", "code": "USER_NOT_FOUND"},
+            ) from exc
+        if code == "42501":
+            raise HTTPException(status_code=403, detail="This account cannot moderate the requested user.") from exc
+        if code == "22023":
+            raise HTTPException(status_code=422, detail="Invalid user moderation request.") from exc
+        raise _unavailable() from exc
+    return {"updated": True}

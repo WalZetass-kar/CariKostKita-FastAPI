@@ -8,7 +8,7 @@ Prefix Laravel efektif: `/api` dan `/api/v1` (keduanya diregistrasikan). Tidak a
 
 | Kelompok | Endpoint | Akses | Klien/penggunaan yang teridentifikasi | Catatan migrasi |
 |---|---|---|---|---|
-| Health & app | `GET /health`, `GET /app/latest-release`, `GET /app/settings`, `GET /app/ads/active`; `POST /app/ads/{id}/click`, `/app/crashes`, `/app/events` | Publik | Landing memanggil konfigurasi/release, Android memiliki repository terkait | Pertahankan hanya setelah kontrak response diverifikasi. |
+| Health & app | `GET /health`, `GET /app/latest-release`, `GET /app/settings`, `GET /app/ads/active`; `POST /app/ads/{id}/click`, `/app/crashes`, `/app/events` | Publik | Landing memakai FastAPI `/settings` + `/latest-release`; Android event memakai `/api/v1/analytics/events`; CrashReporter mencoba `/api/v1/me/crash-reports` saat sesi aktif | Crash FastAPI memetakan schema runtime dan identitas melalui bridge; migration/RLS masih lokal dan fallback direct PostgREST dipertahankan hanya untuk logout atau HTTP 404. |
 | Auth | `POST /register`, `/login`, `/auth/register`, `/auth/login`, `/auth/google`, `/auth/google-login`, `/google-login`, `/auth/v1/token`, `/auth/v1/signup`, `/auth/v1/logout`, `/auth/v1/recover`; `GET/PUT /auth/v1/user` | Campuran; beberapa tidak dibungkus Sanctum | Android | Banyak alias kompatibilitas. Audit autentikasi produksi sebelum menentukan endpoint FastAPI tunggal. |
 | Katalog publik | `GET /kosts`, `/kosts/map`, `/kosts/{id}`, `/kosts/{kost}/rooms` | Publik | Android | Prioritas P1; butuh aturan publikasi aktual. |
 | Profil | `POST /logout`, `/auth/logout`; `GET /user`, `/user/profile`; `PUT /user/profile`, `/user/password`; `DELETE /user/account`; `POST /user/verification` | Sanctum | Android | Jadikan `/api/v1/me` dan operasi eksplisit setelah auth diputuskan. |
@@ -26,7 +26,7 @@ Prefix Laravel efektif: `/api` dan `/api/v1` (keduanya diregistrasikan). Tidak a
 | Klien | Konfigurasi/panggilan | Dampak migrasi |
 |---|---|---|
 | Android Java | `SUPABASE_URL` mengarah ke gateway lokal pada `local.properties`; Retrofit memanggil `auth/v1`, `rest/v1`, `storage/v1`, dan realtime. | Perubahan terbesar: Android saat ini bergantung pada API kompatibilitas Supabase, termasuk operasi generik. Migrasi harus bertahap per repository/fitur. |
-| Landing Page | `NEXT_PUBLIC_API_URL + '/settings'` dan `+ '/latest-release'`; fallback ke konten/release statis. | URL environment perlu menunjuk ke `/api/v1/app/settings` dan `/api/v1/app/latest-release` atau frontend disesuaikan bersama kontrak final. |
+| Landing Page | FastAPI `GET /settings` dan `GET /latest-release`; fallback ke kontak/APK statis bila request gagal. | Menggunakan `NEXT_PUBLIC_CARIKOSTKITA_API_URL` (origin FastAPI; default `https://carikostkitafastapi.vercel.app`), tanpa alias Laravel `NEXT_PUBLIC_API_URL`. |
 | Admin-Gue | proxy `/api/admin/*` meneruskan sebagian operasi ke `NEXT_PUBLIC_API_URL`; `GET /admin/bff/load-all` dipakai untuk data awal, dengan fallback `db.json`. | Kontrak BFF harus diaudit dan fallback mock tidak boleh menjadi sumber produksi. Beberapa operasi UI belum diproxy ke Laravel. |
 
 ## Inkompatibilitas yang perlu diselesaikan sebelum cutover

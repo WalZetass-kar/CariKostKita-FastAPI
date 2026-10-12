@@ -42,6 +42,54 @@ def list_favorites(
     return {"data": rows}
 
 
+@router.get("/availability")
+def list_favorite_availability(
+    context: AuthenticatedContext = Depends(get_authenticated_context),
+) -> dict[str, Any]:
+    """Return availability only for this user's favorites and RLS-visible kosts."""
+
+    app_user_id = get_app_user_id(context)
+    try:
+        favorites = (
+            context.database.table("favorites")
+            .select("kost_id")
+            .eq("user_id", app_user_id)
+            .execute()
+            .data
+            or []
+        )
+        kost_ids = sorted({int(row["kost_id"]) for row in favorites if row.get("kost_id") is not None})
+        if not kost_ids:
+            return {"data": []}
+
+        visible_kosts = (
+            context.database.table("kosts")
+            .select("id,name,status,verification_status")
+            .in_("id", kost_ids)
+            .execute()
+            .data
+            or []
+        )
+    except Exception as exc:
+        raise _database_unavailable() from exc
+
+    by_id = {int(row["id"]): row for row in visible_kosts}
+    return {
+        "data": [
+            {
+                "kost_id": kost_id,
+                "name": by_id[kost_id].get("name") if kost_id in by_id else None,
+                "is_available": bool(
+                    kost_id in by_id
+                    and by_id[kost_id].get("verification_status") == "APPROVED"
+                    and by_id[kost_id].get("status") == "TERSEDIA"
+                ),
+            }
+            for kost_id in kost_ids
+        ]
+    }
+
+
 @router.post("/{kost_id}", status_code=status.HTTP_201_CREATED)
 def add_favorite(
     kost_id: str,

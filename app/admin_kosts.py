@@ -1,4 +1,4 @@
-"""Read-only admin listing endpoints, always using the caller's JWT/RLS context."""
+"""Admin kost listing and audited status endpoints using the caller's JWT/RLS context."""
 
 from __future__ import annotations
 
@@ -6,13 +6,20 @@ import logging
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
+from pydantic import BaseModel, ConfigDict
 
-from app.admin_auth import get_admin_context
+from app.admin_auth import get_admin_context, get_admin_management_context
 from app.auth import AuthenticatedContext
 from app.kosts import PUBLIC_KOST_COLUMNS
 
 logger = logging.getLogger("carikostkita_api.admin_kosts")
 router = APIRouter(prefix="/api/v1/admin/kosts", tags=["admin-kosts"])
+
+
+class AdminKostStatusUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    status: Literal["TERSEDIA", "PENUH"]
 
 
 def _unavailable() -> HTTPException:
@@ -76,3 +83,28 @@ def read_admin_kost(
     if not rows:
         raise HTTPException(status_code=404, detail="Kost not found.")
     return {"data": rows[0]}
+
+
+@router.patch("/{kost_id}/status")
+def update_admin_kost_status(
+    kost_id: int,
+    update: AdminKostStatusUpdate,
+    context: AuthenticatedContext = Depends(get_admin_management_context),
+) -> dict[str, bool]:
+    """Update listing availability for active administrators/developers only."""
+
+    try:
+        context.database.rpc(
+            "admin_update_kost_status",
+            {"p_kost_id": kost_id, "p_status": update.status},
+        ).execute()
+    except Exception as exc:
+        if getattr(exc, "code", None) == "42501":
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail={"detail": "The current account cannot change this kost status.", "code": "KOST_STATUS_FORBIDDEN"},
+            ) from exc
+        if getattr(exc, "code", None) == "P0002":
+            raise HTTPException(status_code=404, detail="Kost not found.") from exc
+        raise _unavailable() from exc
+    return {"updated": True}
