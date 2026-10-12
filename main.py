@@ -27,6 +27,11 @@ from app.admin_overview import router as admin_overview_router
 from app.admin_ads import router as admin_ads_router
 from app.admin_reports import router as admin_reports_router
 from app.admin_search import router as admin_search_router
+from app.admin_settings import (
+    get_latest_release_payload,
+    get_public_settings_payload,
+    router as admin_settings_router,
+)
 from app.storage import router as storage_router
 from app.chats import router as chats_router
 from app.config import get_settings
@@ -101,6 +106,7 @@ app.include_router(admin_overview_router)
 app.include_router(admin_ads_router)
 app.include_router(admin_reports_router)
 app.include_router(admin_search_router)
+app.include_router(admin_settings_router)
 app.include_router(profile_router)
 app.include_router(reports_router)
 app.include_router(blocks_router)
@@ -169,18 +175,20 @@ async def health() -> dict[str, Any]:
 @app.get("/settings", tags=["public"])
 async def public_settings() -> dict[str, Any]:
     """Public, non-sensitive settings consumed by the landing page."""
+    whatsapp = get_public_settings_payload().get("contact_whatsapp") or get_settings().public_contact_whatsapp
     return {
         "success": True,
-        "data": {"contact_whatsapp": get_settings().public_contact_whatsapp},
+        "data": {"contact_whatsapp": whatsapp},
     }
 
 
 @app.get("/latest-release", tags=["public"])
 async def latest_release() -> dict[str, Any]:
     """Public APK download location consumed by the landing page."""
+    apk_url = get_latest_release_payload().get("apk_url") or get_settings().public_apk_url
     return {
         "success": True,
-        "data": {"apk_url": get_settings().public_apk_url},
+        "data": {"apk_url": apk_url},
     }
 
 

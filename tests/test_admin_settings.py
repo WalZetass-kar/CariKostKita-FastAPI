@@ -1,0 +1,87 @@
+import pytest
+from fastapi.testclient import TestClient
+
+from main import app
+from app.auth import AuthenticatedContext
+
+
+class DummyDatabaseTable:
+    def __init__(self, data=None):
+        self._data = data or []
+
+    def select(self, *args, **kwargs):
+        return self
+
+    def eq(self, *args, **kwargs):
+        return self
+
+    def order(self, *args, **kwargs):
+        return self
+
+    def limit(self, *args, **kwargs):
+        return self
+
+    def update(self, payload):
+        self._data = [payload]
+        return self
+
+    def execute(self):
+        class Result:
+            data = self._data
+        return Result()
+
+
+class DummyDatabase:
+    def table(self, name):
+        return DummyDatabaseTable([{"id": 6, "role": "developer", "bio": ""}])
+
+
+@pytest.fixture
+def super_admin_context():
+    return AuthenticatedContext(
+        access_token="test-superadmin-token",
+        user={"id": "mock-admin-auth-id", "email": "admin@carikostkita.id"},
+        database=DummyDatabase(),
+    )
+
+
+def test_admin_settings_get_and_patch(super_admin_context):
+    from app.admin_auth import get_admin_context, get_admin_management_context
+
+    app.dependency_overrides[get_admin_context] = lambda: super_admin_context
+    app.dependency_overrides[get_admin_management_context] = lambda: super_admin_context
+
+    client = TestClient(app)
+
+    try:
+        # 1. Read default settings
+        res = client.get("/api/v1/admin/settings")
+        assert res.status_code == 200
+        assert "data" in res.json()
+        assert "whatsapp" in res.json()["data"]
+
+        # 2. Update settings (change WhatsApp and APK URL)
+        new_payload = {
+            "whatsapp": "6289988776655",
+            "apkUrl": "https://releases.example.com/CariKostKita-v2.0.0.apk",
+            "versionName": "v2.0.0",
+            "releaseNotes": "Fitur baru rilis 2.0",
+            "appName": "CariKostKita Pro",
+        }
+        patch_res = client.patch("/api/v1/admin/settings", json=new_payload)
+        assert patch_res.status_code == 200
+        assert patch_res.json()["data"]["whatsapp"] == "6289988776655"
+        assert patch_res.json()["data"]["apkUrl"] == "https://releases.example.com/CariKostKita-v2.0.0.apk"
+
+        # 3. Verify public endpoints reflect the updated settings immediately
+        pub_settings = client.get("/settings")
+        assert pub_settings.status_code == 200
+        assert pub_settings.json()["data"]["contact_whatsapp"] == "6289988776655"
+
+        pub_release = client.get("/latest-release")
+        assert pub_release.status_code == 200
+        assert pub_release.json()["data"]["apk_url"] == "https://releases.example.com/CariKostKita-v2.0.0.apk"
+    finally:
+        from app import admin_settings
+        admin_settings._in_memory_settings.clear()
+        app.dependency_overrides.clear()

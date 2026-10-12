@@ -1,0 +1,203 @@
+"""Admin platform settings and public release configuration."""
+
+from __future__ import annotations
+
+import json
+import logging
+from typing import Any
+from pydantic import BaseModel, ConfigDict, Field
+from fastapi import APIRouter, Depends, HTTPException, status
+
+from app.admin_auth import get_admin_context, get_admin_management_context
+from app.auth import AuthenticatedContext
+from app.config import get_settings
+
+logger = logging.getLogger("carikostkita_api.admin_settings")
+router = APIRouter(prefix="/api/v1/admin/settings", tags=["admin-settings"])
+
+
+class PlatformSettingsUpdate(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    app_name: str | None = Field(default=None, max_length=120)
+    appName: str | None = Field(default=None, max_length=120)
+    tagline: str | None = Field(default=None, max_length=255)
+    contact_whatsapp: str | None = Field(default=None, max_length=40)
+    whatsapp: str | None = Field(default=None, max_length=40)
+    apk_url: str | None = Field(default=None, max_length=1024)
+    apkUrl: str | None = Field(default=None, max_length=1024)
+    version_name: str | None = Field(default=None, max_length=50)
+    versionName: str | None = Field(default=None, max_length=50)
+    version_code: int | None = Field(default=None, ge=1)
+    release_notes: str | None = Field(default=None, max_length=2000)
+    releaseNotes: str | None = Field(default=None, max_length=2000)
+    support_email: str | None = Field(default=None, max_length=120)
+    supportEmail: str | None = Field(default=None, max_length=120)
+    contact_phone: str | None = Field(default=None, max_length=40)
+    contactPhone: str | None = Field(default=None, max_length=40)
+    office_address: str | None = Field(default=None, max_length=255)
+    address: str | None = Field(default=None, max_length=255)
+    instagram: str | None = Field(default=None, max_length=255)
+    facebook: str | None = Field(default=None, max_length=255)
+    tiktok: str | None = Field(default=None, max_length=255)
+    site_title: str | None = Field(default=None, max_length=150)
+    siteTitle: str | None = Field(default=None, max_length=150)
+    site_description: str | None = Field(default=None, max_length=500)
+    siteDescription: str | None = Field(default=None, max_length=500)
+
+
+_in_memory_settings: dict[str, Any] = {}
+
+
+def _get_base_defaults() -> dict[str, Any]:
+    cfg = get_settings()
+    return {
+        "app_name": "CariKostKita",
+        "tagline": "Temukan kost impianmu dengan mudah di Pekanbaru",
+        "contact_whatsapp": cfg.public_contact_whatsapp,
+        "apk_url": cfg.public_apk_url,
+        "version_name": "v1.0.0-beta",
+        "version_code": 1,
+        "release_notes": "Rilis beta publik CariKostKita untuk mahasiswa dan warga Pekanbaru.",
+        "support_email": "support@carikostkita.id",
+        "contact_phone": "0761-555-0123",
+        "office_address": "Jl. Soekarno Hatta No. 1, Pekanbaru, Riau",
+        "instagram": "https://instagram.com/carikostkita",
+        "facebook": "https://facebook.com/carikostkita",
+        "tiktok": "https://tiktok.com/@carikostkita",
+        "site_title": "CariKostKita - Cari Kost Terpercaya di Pekanbaru",
+        "site_description": "Platform pencarian kost terverifikasi dengan info harga, lokasi, dan fasilitas akurat.",
+    }
+
+
+def get_current_settings(context: AuthenticatedContext | None = None) -> dict[str, Any]:
+    """Retrieve current platform settings, checking Supabase if available."""
+    global _in_memory_settings
+    defaults = _get_base_defaults()
+
+    if context is not None:
+        try:
+            res = (
+                context.database.table("users")
+                .select("bio")
+                .eq("role", "developer")
+                .order("id", desc=False)
+                .limit(1)
+                .execute()
+            )
+            if res.data and res.data[0].get("bio"):
+                raw_bio = res.data[0]["bio"]
+                if raw_bio.strip().startswith("{") and "system_settings" in raw_bio:
+                    parsed = json.loads(raw_bio)
+                    if isinstance(parsed.get("system_settings"), dict):
+                        _in_memory_settings = {**defaults, **parsed["system_settings"]}
+        except Exception as exc:
+            logger.debug("Failed reading system settings from database: %s", exc)
+
+    merged = {**defaults, **_in_memory_settings}
+    return merged
+
+
+def get_public_settings_payload() -> dict[str, Any]:
+    """Get dynamic public settings overrides."""
+    return _in_memory_settings
+
+
+def get_latest_release_payload() -> dict[str, Any]:
+    """Get dynamic latest release overrides."""
+    return _in_memory_settings
+
+
+@router.get("")
+def read_system_settings(
+    context: AuthenticatedContext = Depends(get_admin_context),
+) -> dict[str, Any]:
+    """Read platform configuration and release details."""
+    settings = get_current_settings(context)
+    # Also provide camelCase aliases for Admin-Gue UI compatibility
+    return {
+        "data": {
+            **settings,
+            "appName": settings.get("app_name"),
+            "whatsapp": settings.get("contact_whatsapp"),
+            "apkUrl": settings.get("apk_url"),
+            "versionName": settings.get("version_name"),
+            "releaseNotes": settings.get("release_notes"),
+            "supportEmail": settings.get("support_email"),
+            "contactPhone": settings.get("contact_phone"),
+            "address": settings.get("office_address"),
+            "siteTitle": settings.get("site_title"),
+            "siteDescription": settings.get("site_description"),
+        }
+    }
+
+
+@router.patch("")
+def update_system_settings(
+    update: PlatformSettingsUpdate,
+    context: AuthenticatedContext = Depends(get_admin_management_context),
+) -> dict[str, Any]:
+    """Update platform configuration and latest release (Super Admin only)."""
+    global _in_memory_settings
+    current = get_current_settings(context)
+
+    # Normalize fields (support both camelCase from Admin-Gue and snake_case)
+    app_name = update.app_name or update.appName or current.get("app_name")
+    tagline = update.tagline if update.tagline is not None else current.get("tagline")
+    whatsapp = update.contact_whatsapp or update.whatsapp or current.get("contact_whatsapp")
+    apk_url = update.apk_url or update.apkUrl or current.get("apk_url")
+    version_name = update.version_name or update.versionName or current.get("version_name")
+    version_code = update.version_code or current.get("version_code")
+    release_notes = update.release_notes or update.releaseNotes or current.get("release_notes")
+    support_email = update.support_email or update.supportEmail or current.get("support_email")
+    contact_phone = update.contact_phone or update.contactPhone or current.get("contact_phone")
+    office_address = update.office_address or update.address or current.get("office_address")
+    instagram = update.instagram if update.instagram is not None else current.get("instagram")
+    facebook = update.facebook if update.facebook is not None else current.get("facebook")
+    tiktok = update.tiktok if update.tiktok is not None else current.get("tiktok")
+    site_title = update.site_title or update.siteTitle or current.get("site_title")
+    site_description = update.site_description or update.siteDescription or current.get("site_description")
+
+    new_settings = {
+        "app_name": app_name,
+        "tagline": tagline,
+        "contact_whatsapp": whatsapp,
+        "apk_url": apk_url,
+        "version_name": version_name,
+        "version_code": version_code,
+        "release_notes": release_notes,
+        "support_email": support_email,
+        "contact_phone": contact_phone,
+        "office_address": office_address,
+        "instagram": instagram,
+        "facebook": facebook,
+        "tiktok": tiktok,
+        "site_title": site_title,
+        "site_description": site_description,
+    }
+
+    _in_memory_settings = new_settings
+
+    # Persist to Supabase developer user bio
+    try:
+        raw_bio = json.dumps({"system_settings": new_settings})
+        context.database.table("users").update({"bio": raw_bio}).eq("role", "developer").execute()
+    except Exception as exc:
+        logger.warning("Could not persist system settings to database bio: %s", exc)
+
+    return {
+        "success": True,
+        "data": {
+            **new_settings,
+            "appName": app_name,
+            "whatsapp": whatsapp,
+            "apkUrl": apk_url,
+            "versionName": version_name,
+            "releaseNotes": release_notes,
+            "supportEmail": support_email,
+            "contactPhone": contact_phone,
+            "address": office_address,
+            "siteTitle": site_title,
+            "siteDescription": site_description,
+        },
+    }
