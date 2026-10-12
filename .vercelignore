@@ -1,0 +1,15 @@
+# Subprojects (have their own repos and deployments)
+Admin-Gue/
+Landing Page/
+CariKostKita mobile app/
+
+# Python virtual environment and local artifacts
+.venv/
+venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Large local files
+supabase_all_migrations_fastapi.sql
+.git/

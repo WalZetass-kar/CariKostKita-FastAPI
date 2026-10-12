@@ -20,3 +20,6 @@ Thumbs.db
 Admin-Gue/
 Landing Page/
 CariKostKita mobile app/
+
+.vercel
+.env*
