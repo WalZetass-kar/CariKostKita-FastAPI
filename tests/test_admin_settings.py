@@ -60,18 +60,28 @@ def test_admin_settings_get_and_patch(super_admin_context):
         assert "data" in res.json()
         assert "whatsapp" in res.json()["data"]
 
-        # 2. Update settings (change WhatsApp and APK URL)
+        # 2. Update settings (change WhatsApp and APK URL and landing content)
         new_payload = {
             "whatsapp": "6289988776655",
             "apkUrl": "https://releases.example.com/CariKostKita-v2.0.0.apk",
             "versionName": "v2.0.0",
             "releaseNotes": "Fitur baru rilis 2.0",
             "appName": "CariKostKita Pro",
+            "targetCity": "Pekanbaru Kota",
+            "apkSize": "8.5 MB",
+            "minAndroid": "Android 9.0+",
+            "heroBadge1": "Dekat Kampus Favorit",
+            "heroBadge2": "Foto & Fasilitas Real",
         }
         patch_res = client.patch("/api/v1/admin/settings", json=new_payload)
         assert patch_res.status_code == 200
         assert patch_res.json()["data"]["whatsapp"] == "6289988776655"
         assert patch_res.json()["data"]["apkUrl"] == "https://releases.example.com/CariKostKita-v2.0.0.apk"
+        assert patch_res.json()["data"]["targetCity"] == "Pekanbaru Kota"
+        assert patch_res.json()["data"]["apkSize"] == "8.5 MB"
+        assert patch_res.json()["data"]["minAndroid"] == "Android 9.0+"
+        assert patch_res.json()["data"]["heroBadge1"] == "Dekat Kampus Favorit"
+        assert patch_res.json()["data"]["heroBadge2"] == "Foto & Fasilitas Real"
 
         # 3. Verify public endpoints reflect the updated settings immediately
         pub_settings = client.get("/settings")
@@ -88,6 +98,11 @@ def test_admin_settings_get_and_patch(super_admin_context):
         assert full_pub.json()["data"]["appName"] == "CariKostKita Pro"
         assert full_pub.json()["data"]["versionName"] == "v2.0.0"
         assert full_pub.json()["data"]["apkUrl"] == "https://releases.example.com/CariKostKita-v2.0.0.apk"
+        assert full_pub.json()["data"]["targetCity"] == "Pekanbaru Kota"
+        assert full_pub.json()["data"]["apkSize"] == "8.5 MB"
+        assert full_pub.json()["data"]["minAndroid"] == "Android 9.0+"
+        assert full_pub.json()["data"]["heroBadge1"] == "Dekat Kampus Favorit"
+        assert full_pub.json()["data"]["heroBadge2"] == "Foto & Fasilitas Real"
     finally:
         from app import admin_settings
         admin_settings._in_memory_settings.clear()

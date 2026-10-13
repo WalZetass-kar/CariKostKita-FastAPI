@@ -45,6 +45,16 @@ class PlatformSettingsUpdate(BaseModel):
     siteTitle: str | None = Field(default=None, max_length=150)
     site_description: str | None = Field(default=None, max_length=500)
     siteDescription: str | None = Field(default=None, max_length=500)
+    target_city: str | None = Field(default=None, max_length=120)
+    targetCity: str | None = Field(default=None, max_length=120)
+    apk_size: str | None = Field(default=None, max_length=50)
+    apkSize: str | None = Field(default=None, max_length=50)
+    min_android: str | None = Field(default=None, max_length=50)
+    minAndroid: str | None = Field(default=None, max_length=50)
+    hero_badge_1: str | None = Field(default=None, max_length=120)
+    heroBadge1: str | None = Field(default=None, max_length=120)
+    hero_badge_2: str | None = Field(default=None, max_length=120)
+    heroBadge2: str | None = Field(default=None, max_length=120)
 
 
 _in_memory_settings: dict[str, Any] = {}
@@ -68,6 +78,11 @@ def _get_base_defaults() -> dict[str, Any]:
         "tiktok": "https://tiktok.com/@carikostkita",
         "site_title": "CariKostKita - Cari Kost Terpercaya di Pekanbaru",
         "site_description": "Platform pencarian kost terverifikasi dengan info harga, lokasi, dan fasilitas akurat.",
+        "target_city": "Pekanbaru",
+        "apk_size": "6.9 MB",
+        "min_android": "Android 8.0+",
+        "hero_badge_1": "Lokasi dekat kampus & area strategis",
+        "hero_badge_2": "Detail kost & foto kamar lengkap",
     }
 
 
@@ -174,6 +189,11 @@ def read_full_public_settings() -> dict[str, Any]:
             "address": settings.get("office_address"),
             "siteTitle": settings.get("site_title"),
             "siteDescription": settings.get("site_description"),
+            "targetCity": settings.get("target_city") or "Pekanbaru",
+            "apkSize": settings.get("apk_size") or "6.9 MB",
+            "minAndroid": settings.get("min_android") or "Android 8.0+",
+            "heroBadge1": settings.get("hero_badge_1") or "Lokasi dekat kampus & area strategis",
+            "heroBadge2": settings.get("hero_badge_2") or "Detail kost & foto kamar lengkap",
         },
     }
 
@@ -198,6 +218,11 @@ def read_system_settings(
             "address": settings.get("office_address"),
             "siteTitle": settings.get("site_title"),
             "siteDescription": settings.get("site_description"),
+            "targetCity": settings.get("target_city") or "Pekanbaru",
+            "apkSize": settings.get("apk_size") or "6.9 MB",
+            "minAndroid": settings.get("min_android") or "Android 8.0+",
+            "heroBadge1": settings.get("hero_badge_1") or "Lokasi dekat kampus & area strategis",
+            "heroBadge2": settings.get("hero_badge_2") or "Detail kost & foto kamar lengkap",
         }
     }
 
@@ -227,6 +252,11 @@ def update_system_settings(
     tiktok = update.tiktok if update.tiktok is not None else current.get("tiktok")
     site_title = update.site_title or update.siteTitle or current.get("site_title")
     site_description = update.site_description or update.siteDescription or current.get("site_description")
+    target_city = update.target_city or update.targetCity or current.get("target_city") or "Pekanbaru"
+    apk_size = update.apk_size or update.apkSize or current.get("apk_size") or "6.9 MB"
+    min_android = update.min_android or update.minAndroid or current.get("min_android") or "Android 8.0+"
+    hero_badge_1 = update.hero_badge_1 or update.heroBadge1 or current.get("hero_badge_1") or "Lokasi dekat kampus & area strategis"
+    hero_badge_2 = update.hero_badge_2 or update.heroBadge2 or current.get("hero_badge_2") or "Detail kost & foto kamar lengkap"
 
     new_settings = {
         "app_name": app_name,
@@ -244,6 +274,11 @@ def update_system_settings(
         "tiktok": tiktok,
         "site_title": site_title,
         "site_description": site_description,
+        "target_city": target_city,
+        "apk_size": apk_size,
+        "min_android": min_android,
+        "hero_badge_1": hero_badge_1,
+        "hero_badge_2": hero_badge_2,
     }
 
     _in_memory_settings = new_settings
@@ -273,5 +308,10 @@ def update_system_settings(
             "address": office_address,
             "siteTitle": site_title,
             "siteDescription": site_description,
+            "targetCity": target_city,
+            "apkSize": apk_size,
+            "minAndroid": min_android,
+            "heroBadge1": hero_badge_1,
+            "heroBadge2": hero_badge_2,
         },
     }
