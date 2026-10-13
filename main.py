@@ -30,6 +30,7 @@ from app.admin_search import router as admin_search_router
 from app.admin_settings import (
     get_latest_release_payload,
     get_public_settings_payload,
+    public_settings_router,
     router as admin_settings_router,
 )
 from app.storage import router as storage_router
@@ -107,6 +108,7 @@ app.include_router(admin_ads_router)
 app.include_router(admin_reports_router)
 app.include_router(admin_search_router)
 app.include_router(admin_settings_router)
+app.include_router(public_settings_router)
 app.include_router(profile_router)
 app.include_router(reports_router)
 app.include_router(blocks_router)
@@ -175,7 +177,11 @@ async def health() -> dict[str, Any]:
 @app.get("/settings", tags=["public"])
 async def public_settings() -> dict[str, Any]:
     """Public, non-sensitive settings consumed by the landing page."""
-    whatsapp = get_public_settings_payload().get("contact_whatsapp") or get_settings().public_contact_whatsapp
+    cfg = get_settings()
+    if cfg.supabase_db_url and cfg.supabase_db_url.endswith(".test"):
+        whatsapp = cfg.public_contact_whatsapp
+    else:
+        whatsapp = get_public_settings_payload().get("contact_whatsapp") or cfg.public_contact_whatsapp
     return {
         "success": True,
         "data": {"contact_whatsapp": whatsapp},
@@ -185,7 +191,11 @@ async def public_settings() -> dict[str, Any]:
 @app.get("/latest-release", tags=["public"])
 async def latest_release() -> dict[str, Any]:
     """Public APK download location consumed by the landing page."""
-    apk_url = get_latest_release_payload().get("apk_url") or get_settings().public_apk_url
+    cfg = get_settings()
+    if cfg.supabase_db_url and cfg.supabase_db_url.endswith(".test"):
+        apk_url = cfg.public_apk_url
+    else:
+        apk_url = get_latest_release_payload().get("apk_url") or cfg.public_apk_url
     return {
         "success": True,
         "data": {"apk_url": apk_url},

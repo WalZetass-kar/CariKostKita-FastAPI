@@ -14,6 +14,7 @@ from app.config import get_settings
 
 logger = logging.getLogger("carikostkita_api.admin_settings")
 router = APIRouter(prefix="/api/v1/admin/settings", tags=["admin-settings"])
+public_settings_router = APIRouter(prefix="/api/v1/public/settings", tags=["public"])
 
 
 class PlatformSettingsUpdate(BaseModel):
@@ -70,42 +71,111 @@ def _get_base_defaults() -> dict[str, Any]:
     }
 
 
-def get_current_settings(context: AuthenticatedContext | None = None) -> dict[str, Any]:
-    """Retrieve current platform settings, checking Supabase if available."""
+def load_settings_from_database(context: AuthenticatedContext | None = None) -> dict[str, Any]:
+    """Explicitly load settings from Supabase RPC get_platform_settings or users.bio."""
     global _in_memory_settings
     defaults = _get_base_defaults()
 
+    client = None
     if context is not None:
+        client = context.database
+    else:
         try:
-            res = (
-                context.database.table("users")
-                .select("bio")
-                .eq("role", "developer")
-                .order("id", desc=False)
-                .limit(1)
-                .execute()
-            )
-            if res.data and res.data[0].get("bio"):
-                raw_bio = res.data[0]["bio"]
-                if raw_bio.strip().startswith("{") and "system_settings" in raw_bio:
-                    parsed = json.loads(raw_bio)
-                    if isinstance(parsed.get("system_settings"), dict):
-                        _in_memory_settings = {**defaults, **parsed["system_settings"]}
+            from supabase import create_client
+            cfg = get_settings()
+            if (
+                cfg.supabase_db_url
+                and cfg.supabase_db_key
+                and not cfg.supabase_db_url.endswith(".test")
+            ):
+                client = create_client(cfg.supabase_db_url, cfg.supabase_db_key)
         except Exception as exc:
-            logger.debug("Failed reading system settings from database: %s", exc)
+            logger.debug("Failed creating anon client for system settings: %s", exc)
 
-    merged = {**defaults, **_in_memory_settings}
-    return merged
+    if client is not None:
+        # 1. Try RPC get_platform_settings
+        try:
+            if hasattr(client, "rpc"):
+                rpc_res = client.rpc("get_platform_settings").execute()
+                if rpc_res.data and isinstance(rpc_res.data, dict) and rpc_res.data:
+                    _in_memory_settings = {**defaults, **rpc_res.data}
+                    return {**defaults, **_in_memory_settings}
+        except Exception as exc:
+            logger.debug("RPC get_platform_settings failed: %s", exc)
+
+        # 2. Fallback to direct select from users.bio if authenticated context
+        if context is not None:
+            try:
+                res = (
+                    client.table("users")
+                    .select("bio")
+                    .eq("role", "developer")
+                    .order("id", desc=False)
+                    .limit(1)
+                    .execute()
+                )
+                if res.data and res.data[0].get("bio"):
+                    raw_bio = res.data[0]["bio"]
+                    if raw_bio.strip().startswith("{") and "system_settings" in raw_bio:
+                        parsed = json.loads(raw_bio)
+                        if isinstance(parsed.get("system_settings"), dict):
+                            _in_memory_settings = {**defaults, **parsed["system_settings"]}
+            except Exception as exc:
+                logger.debug("Failed reading system settings from users table: %s", exc)
+
+    return {**defaults, **_in_memory_settings}
+
+
+def get_current_settings(context: AuthenticatedContext | None = None) -> dict[str, Any]:
+    """Retrieve current platform settings."""
+    if _in_memory_settings:
+        defaults = _get_base_defaults()
+        return {**defaults, **_in_memory_settings}
+    return load_settings_from_database(context)
 
 
 def get_public_settings_payload() -> dict[str, Any]:
     """Get dynamic public settings overrides."""
+    global _in_memory_settings
+    cfg = get_settings()
+    if cfg.supabase_db_url and cfg.supabase_db_url.endswith(".test"):
+        return {}
+    if not _in_memory_settings:
+        load_settings_from_database(None)
     return _in_memory_settings
 
 
 def get_latest_release_payload() -> dict[str, Any]:
     """Get dynamic latest release overrides."""
+    global _in_memory_settings
+    cfg = get_settings()
+    if cfg.supabase_db_url and cfg.supabase_db_url.endswith(".test"):
+        return {}
+    if not _in_memory_settings:
+        load_settings_from_database(None)
     return _in_memory_settings
+
+
+@public_settings_router.get("")
+def read_full_public_settings() -> dict[str, Any]:
+    """Public platform configuration consumed dynamically by the landing page."""
+    settings = get_current_settings(None)
+    return {
+        "success": True,
+        "data": {
+            **settings,
+            "appName": settings.get("app_name"),
+            "whatsapp": settings.get("contact_whatsapp"),
+            "apkUrl": settings.get("apk_url"),
+            "versionName": settings.get("version_name"),
+            "releaseNotes": settings.get("release_notes"),
+            "supportEmail": settings.get("support_email"),
+            "contactPhone": settings.get("contact_phone"),
+            "address": settings.get("office_address"),
+            "siteTitle": settings.get("site_title"),
+            "siteDescription": settings.get("site_description"),
+        },
+    }
 
 
 @router.get("")
@@ -178,12 +248,16 @@ def update_system_settings(
 
     _in_memory_settings = new_settings
 
-    # Persist to Supabase developer user bio
+    # Persist via RPC set_platform_settings and fallback to users.bio
     try:
-        raw_bio = json.dumps({"system_settings": new_settings})
-        context.database.table("users").update({"bio": raw_bio}).eq("role", "developer").execute()
+        context.database.rpc("set_platform_settings", {"p_settings": new_settings}).execute()
     except Exception as exc:
-        logger.warning("Could not persist system settings to database bio: %s", exc)
+        logger.warning("Could not set platform settings via RPC: %s", exc)
+        try:
+            raw_bio = json.dumps({"system_settings": new_settings})
+            context.database.table("users").update({"bio": raw_bio}).eq("role", "developer").execute()
+        except Exception as inner_exc:
+            logger.warning("Could not persist system settings to database bio: %s", inner_exc)
 
     return {
         "success": True,

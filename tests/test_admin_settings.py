@@ -81,6 +81,13 @@ def test_admin_settings_get_and_patch(super_admin_context):
         pub_release = client.get("/latest-release")
         assert pub_release.status_code == 200
         assert pub_release.json()["data"]["apk_url"] == "https://releases.example.com/CariKostKita-v2.0.0.apk"
+
+        # 4. Verify full public settings endpoint
+        full_pub = client.get("/api/v1/public/settings")
+        assert full_pub.status_code == 200
+        assert full_pub.json()["data"]["appName"] == "CariKostKita Pro"
+        assert full_pub.json()["data"]["versionName"] == "v2.0.0"
+        assert full_pub.json()["data"]["apkUrl"] == "https://releases.example.com/CariKostKita-v2.0.0.apk"
     finally:
         from app import admin_settings
         admin_settings._in_memory_settings.clear()
