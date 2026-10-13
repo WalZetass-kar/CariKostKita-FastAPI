@@ -201,6 +201,9 @@ async def latest_release() -> dict[str, Any]:
         apk_url = cfg.public_apk_url
     else:
         apk_url = get_latest_release_payload().get("apk_url") or cfg.public_apk_url
+    if apk_url and not apk_url.startswith(("http://", "https://")):
+        base = (cfg.app_url or "https://carikostkitafastapi.vercel.app").rstrip("/")
+        apk_url = f"{base}/{apk_url.lstrip('/')}"
     return {
         "success": True,
         "data": {"apk_url": apk_url},

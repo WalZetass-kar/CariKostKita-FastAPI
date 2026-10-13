@@ -27,6 +27,10 @@ class Settings(BaseSettings):
         ),
         validation_alias="PUBLIC_APK_URL",
     )
+    app_url: str = Field(
+        default="https://carikostkitafastapi.vercel.app",
+        validation_alias="APP_URL",
+    )
 
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 
