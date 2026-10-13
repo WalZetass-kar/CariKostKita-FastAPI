@@ -154,7 +154,12 @@ async def unhandled_exception_handler(_request: Request, _exc: Exception) -> JSO
 @app.middleware("http")
 async def public_landing_cors(request: Request, call_next: Any) -> Response:
     """Allow browser reads of public config without opening authenticated APIs to CORS."""
-    if request.url.path not in {"/settings", "/latest-release"}:
+    path = request.url.path
+    is_public = (
+        path in {"/settings", "/latest-release", "/health"}
+        or path.startswith("/api/v1/public")
+    )
+    if not is_public:
         return await call_next(request)
 
     if request.method == "OPTIONS":
@@ -162,8 +167,8 @@ async def public_landing_cors(request: Request, call_next: Any) -> Response:
     else:
         response = await call_next(request)
     response.headers["Access-Control-Allow-Origin"] = "*"
-    response.headers["Access-Control-Allow-Methods"] = "GET, OPTIONS"
-    response.headers["Access-Control-Allow-Headers"] = "Accept, Content-Type"
+    response.headers["Access-Control-Allow-Methods"] = "GET, POST, OPTIONS"
+    response.headers["Access-Control-Allow-Headers"] = "Accept, Content-Type, Authorization"
     response.headers["Access-Control-Max-Age"] = "600"
     return response
 

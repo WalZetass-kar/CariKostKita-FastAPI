@@ -55,6 +55,20 @@ class PlatformSettingsUpdate(BaseModel):
     heroBadge1: str | None = Field(default=None, max_length=120)
     hero_badge_2: str | None = Field(default=None, max_length=120)
     heroBadge2: str | None = Field(default=None, max_length=120)
+    banner_active: bool | None = None
+    bannerActive: bool | None = None
+    banner_text: str | None = Field(default=None, max_length=500)
+    bannerText: str | None = Field(default=None, max_length=500)
+    banner_link: str | None = Field(default=None, max_length=500)
+    bannerLink: str | None = Field(default=None, max_length=500)
+    banner_type: str | None = Field(default=None, max_length=50)
+    bannerType: str | None = Field(default=None, max_length=50)
+    hero_image_url: str | None = Field(default=None, max_length=1024)
+    heroImageUrl: str | None = Field(default=None, max_length=1024)
+    logo_url: str | None = Field(default=None, max_length=1024)
+    logoUrl: str | None = Field(default=None, max_length=1024)
+    github_url: str | None = Field(default=None, max_length=500)
+    githubUrl: str | None = Field(default=None, max_length=500)
 
 
 _in_memory_settings: dict[str, Any] = {}
@@ -83,6 +97,13 @@ def _get_base_defaults() -> dict[str, Any]:
         "min_android": "Android 8.0+",
         "hero_badge_1": "Lokasi dekat kampus & area strategis",
         "hero_badge_2": "Detail kost & foto kamar lengkap",
+        "banner_active": False,
+        "banner_text": "🎉 Promo Rilis Beta: Listing Kost Gratis untuk Pemilik Kost di Pekanbaru!",
+        "banner_link": "#pemilik",
+        "banner_type": "promo",
+        "hero_image_url": "",
+        "logo_url": "",
+        "github_url": "https://github.com/g-423/KosKita",
     }
 
 
@@ -194,8 +215,37 @@ def read_full_public_settings() -> dict[str, Any]:
             "minAndroid": settings.get("min_android") or "Android 8.0+",
             "heroBadge1": settings.get("hero_badge_1") or "Lokasi dekat kampus & area strategis",
             "heroBadge2": settings.get("hero_badge_2") or "Detail kost & foto kamar lengkap",
+            "bannerActive": bool(settings.get("banner_active")),
+            "bannerText": settings.get("banner_text") or "",
+            "bannerLink": settings.get("banner_link") or "",
+            "bannerType": settings.get("banner_type") or "promo",
+            "heroImageUrl": settings.get("hero_image_url") or "",
+            "logoUrl": settings.get("logo_url") or "",
+            "githubUrl": settings.get("github_url") or "https://github.com/g-423/KosKita",
         },
     }
+
+
+@public_settings_router.get("/ads")
+def read_public_ads() -> dict[str, Any]:
+    """Public advertisements / banners for website promotion."""
+    try:
+        from supabase import create_client
+        cfg = get_settings()
+        if cfg.supabase_db_url and cfg.supabase_db_key and not cfg.supabase_db_url.endswith(".test"):
+            client = create_client(cfg.supabase_db_url, cfg.supabase_db_key)
+            res = (
+                client.table("advertisements")
+                .select("id,title,image_url,target_url,start_date,end_date")
+                .eq("is_active", True)
+                .limit(5)
+                .execute()
+            )
+            if res.data:
+                return {"success": True, "data": res.data}
+    except Exception as exc:
+        logger.debug("Public ads fetch from Supabase failed: %s", exc)
+    return {"success": True, "data": []}
 
 
 @router.get("")
@@ -223,6 +273,13 @@ def read_system_settings(
             "minAndroid": settings.get("min_android") or "Android 8.0+",
             "heroBadge1": settings.get("hero_badge_1") or "Lokasi dekat kampus & area strategis",
             "heroBadge2": settings.get("hero_badge_2") or "Detail kost & foto kamar lengkap",
+            "bannerActive": bool(settings.get("banner_active")),
+            "bannerText": settings.get("banner_text") or "",
+            "bannerLink": settings.get("banner_link") or "",
+            "bannerType": settings.get("banner_type") or "promo",
+            "heroImageUrl": settings.get("hero_image_url") or "",
+            "logoUrl": settings.get("logo_url") or "",
+            "githubUrl": settings.get("github_url") or "https://github.com/g-423/KosKita",
         }
     }
 
@@ -257,6 +314,19 @@ def update_system_settings(
     min_android = update.min_android or update.minAndroid or current.get("min_android") or "Android 8.0+"
     hero_badge_1 = update.hero_badge_1 or update.heroBadge1 or current.get("hero_badge_1") or "Lokasi dekat kampus & area strategis"
     hero_badge_2 = update.hero_badge_2 or update.heroBadge2 or current.get("hero_badge_2") or "Detail kost & foto kamar lengkap"
+    banner_active = (
+        update.banner_active
+        if update.banner_active is not None
+        else update.bannerActive
+        if update.bannerActive is not None
+        else current.get("banner_active", False)
+    )
+    banner_text = update.banner_text if update.banner_text is not None else (update.bannerText if update.bannerText is not None else current.get("banner_text"))
+    banner_link = update.banner_link if update.banner_link is not None else (update.bannerLink if update.bannerLink is not None else current.get("banner_link"))
+    banner_type = update.banner_type or update.bannerType or current.get("banner_type") or "promo"
+    hero_image_url = update.hero_image_url if update.hero_image_url is not None else (update.heroImageUrl if update.heroImageUrl is not None else current.get("hero_image_url"))
+    logo_url = update.logo_url if update.logo_url is not None else (update.logoUrl if update.logoUrl is not None else current.get("logo_url"))
+    github_url = update.github_url if update.github_url is not None else (update.githubUrl if update.githubUrl is not None else current.get("github_url"))
 
     new_settings = {
         "app_name": app_name,
@@ -279,6 +349,13 @@ def update_system_settings(
         "min_android": min_android,
         "hero_badge_1": hero_badge_1,
         "hero_badge_2": hero_badge_2,
+        "banner_active": bool(banner_active),
+        "banner_text": banner_text or "",
+        "banner_link": banner_link or "",
+        "banner_type": banner_type or "promo",
+        "hero_image_url": hero_image_url or "",
+        "logo_url": logo_url or "",
+        "github_url": github_url or "https://github.com/g-423/KosKita",
     }
 
     _in_memory_settings = new_settings
@@ -313,5 +390,12 @@ def update_system_settings(
             "minAndroid": min_android,
             "heroBadge1": hero_badge_1,
             "heroBadge2": hero_badge_2,
+            "bannerActive": bool(banner_active),
+            "bannerText": banner_text or "",
+            "bannerLink": banner_link or "",
+            "bannerType": banner_type or "promo",
+            "heroImageUrl": hero_image_url or "",
+            "logoUrl": logo_url or "",
+            "githubUrl": github_url or "https://github.com/g-423/KosKita",
         },
     }

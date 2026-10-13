@@ -72,6 +72,10 @@ def test_admin_settings_get_and_patch(super_admin_context):
             "minAndroid": "Android 9.0+",
             "heroBadge1": "Dekat Kampus Favorit",
             "heroBadge2": "Foto & Fasilitas Real",
+            "bannerActive": True,
+            "bannerText": "Promo Diskon Mahasiswa Baru!",
+            "bannerLink": "#fitur",
+            "heroImageUrl": "https://images.example.com/mockup-pro.png",
         }
         patch_res = client.patch("/api/v1/admin/settings", json=new_payload)
         assert patch_res.status_code == 200
@@ -82,6 +86,9 @@ def test_admin_settings_get_and_patch(super_admin_context):
         assert patch_res.json()["data"]["minAndroid"] == "Android 9.0+"
         assert patch_res.json()["data"]["heroBadge1"] == "Dekat Kampus Favorit"
         assert patch_res.json()["data"]["heroBadge2"] == "Foto & Fasilitas Real"
+        assert patch_res.json()["data"]["bannerActive"] is True
+        assert patch_res.json()["data"]["bannerText"] == "Promo Diskon Mahasiswa Baru!"
+        assert patch_res.json()["data"]["heroImageUrl"] == "https://images.example.com/mockup-pro.png"
 
         # 3. Verify public endpoints reflect the updated settings immediately
         pub_settings = client.get("/settings")
@@ -103,6 +110,10 @@ def test_admin_settings_get_and_patch(super_admin_context):
         assert full_pub.json()["data"]["minAndroid"] == "Android 9.0+"
         assert full_pub.json()["data"]["heroBadge1"] == "Dekat Kampus Favorit"
         assert full_pub.json()["data"]["heroBadge2"] == "Foto & Fasilitas Real"
+        assert full_pub.json()["data"]["bannerActive"] is True
+        assert full_pub.json()["data"]["bannerText"] == "Promo Diskon Mahasiswa Baru!"
+        assert full_pub.json()["data"]["bannerLink"] == "#fitur"
+        assert full_pub.json()["data"]["heroImageUrl"] == "https://images.example.com/mockup-pro.png"
     finally:
         from app import admin_settings
         admin_settings._in_memory_settings.clear()
