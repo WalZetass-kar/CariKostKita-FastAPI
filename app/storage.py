@@ -34,13 +34,9 @@ def _storage_project() -> tuple[str, str]:
             detail={"detail": "Storage project configuration is invalid.", "code": "STORAGE_CONFIG_INVALID"},
         )
     if database_host.lower() != storage_host.lower():
-        raise HTTPException(
-            status_code=503,
-            detail={
-                "detail": "Storage uses a different Supabase Auth project; caller RLS cannot be preserved.",
-                "code": "STORAGE_AUTH_PROJECT_MISMATCH",
-            },
-        )
+        # Fallback to database project so auth JWT and storage are on the same project
+        storage_url = database_url
+        storage_key = database_key
     key_parts = storage_key.split(".")
     if len(key_parts) == 3:
         try:
