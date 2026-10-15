@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
+import time
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -12,6 +14,8 @@ from app.auth import AuthenticatedContext
 
 logger = logging.getLogger("carikostkita_api.admin_overview")
 router = APIRouter(prefix="/api/v1/admin/overview", tags=["admin-overview"])
+
+_overview_cache: dict[str, tuple[float, dict[str, Any]]] = {}
 
 
 def _count(context: AuthenticatedContext, table: str, **filters: Any) -> int:
@@ -33,30 +37,46 @@ def _unavailable() -> HTTPException:
 
 
 @router.get("")
-def read_admin_overview(
+async def read_admin_overview(
     context: AuthenticatedContext = Depends(get_admin_management_context),
 ) -> dict[str, Any]:
     """Return aggregate counts only; rows and authorization remain RLS-scoped."""
 
+    now = time.time()
+    cache_key = f"overview_{context.app_user_id or context.user.get('id')}"
+    if cache_key in _overview_cache:
+        cached_time, cached_data = _overview_cache[cache_key]
+        if now - cached_time < 15:
+            return {"data": cached_data, "scope": "visible_to_authorized_admin_under_rls"}
+
     try:
+        results = await asyncio.gather(
+            asyncio.to_thread(_count, context, "users"),
+            asyncio.to_thread(_count, context, "users", is_active=True),
+            asyncio.to_thread(_count, context, "users", role="owner", verification_status="PENDING"),
+            asyncio.to_thread(_count, context, "kosts"),
+            asyncio.to_thread(_count, context, "kosts", verification_status="APPROVED"),
+            asyncio.to_thread(_count, context, "kosts", verification_status="PENDING"),
+            asyncio.to_thread(_count, context, "reports"),
+            asyncio.to_thread(_count, context, "reports", status="BARU"),
+        )
         data = {
             "users": {
-                "total": _count(context, "users"),
-                "active": _count(context, "users", is_active=True),
-                "owner_verification_pending": _count(
-                    context, "users", role="owner", verification_status="PENDING"
-                ),
+                "total": results[0],
+                "active": results[1],
+                "owner_verification_pending": results[2],
             },
             "kosts": {
-                "total": _count(context, "kosts"),
-                "approved": _count(context, "kosts", verification_status="APPROVED"),
-                "pending": _count(context, "kosts", verification_status="PENDING"),
+                "total": results[3],
+                "approved": results[4],
+                "pending": results[5],
             },
             "reports": {
-                "total": _count(context, "reports"),
-                "new": _count(context, "reports", status="BARU"),
+                "total": results[6],
+                "new": results[7],
             },
         }
+        _overview_cache[cache_key] = (now, data)
     except Exception as exc:
         raise _unavailable() from exc
     return {"data": data, "scope": "visible_to_authorized_admin_under_rls"}

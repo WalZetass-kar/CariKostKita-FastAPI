@@ -18,7 +18,7 @@ public_settings_router = APIRouter(prefix="/api/v1/public/settings", tags=["publ
 
 
 class PlatformSettingsUpdate(BaseModel):
-    model_config = ConfigDict(extra="ignore")
+    model_config = ConfigDict(extra="allow")
 
     app_name: str | None = Field(default=None, max_length=120)
     appName: str | None = Field(default=None, max_length=120)
@@ -41,10 +41,14 @@ class PlatformSettingsUpdate(BaseModel):
     instagram: str | None = Field(default=None, max_length=255)
     facebook: str | None = Field(default=None, max_length=255)
     tiktok: str | None = Field(default=None, max_length=255)
+    youtube: str | None = Field(default=None, max_length=255)
+    linkedin: str | None = Field(default=None, max_length=255)
     site_title: str | None = Field(default=None, max_length=150)
     siteTitle: str | None = Field(default=None, max_length=150)
     site_description: str | None = Field(default=None, max_length=500)
     siteDescription: str | None = Field(default=None, max_length=500)
+    meta_keywords: str | None = Field(default=None, max_length=500)
+    metaKeywords: str | None = Field(default=None, max_length=500)
     target_city: str | None = Field(default=None, max_length=120)
     targetCity: str | None = Field(default=None, max_length=120)
     apk_size: str | None = Field(default=None, max_length=50)
@@ -67,8 +71,95 @@ class PlatformSettingsUpdate(BaseModel):
     heroImageUrl: str | None = Field(default=None, max_length=1024)
     logo_url: str | None = Field(default=None, max_length=1024)
     logoUrl: str | None = Field(default=None, max_length=1024)
+    favicon_url: str | None = Field(default=None, max_length=1024)
+    faviconUrl: str | None = Field(default=None, max_length=1024)
+    og_image_url: str | None = Field(default=None, max_length=1024)
+    ogImageUrl: str | None = Field(default=None, max_length=1024)
     github_url: str | None = Field(default=None, max_length=500)
     githubUrl: str | None = Field(default=None, max_length=500)
+    brand_color: str | None = Field(default=None, max_length=30)
+    brandColor: str | None = Field(default=None, max_length=30)
+
+    # Structured collections & sections
+    nav_links: list[dict[str, Any]] | None = None
+    navLinks: list[dict[str, Any]] | None = None
+    trust_items: list[dict[str, Any]] | None = None
+    trustItems: list[dict[str, Any]] | None = None
+    feature_items: list[dict[str, Any]] | None = None
+    featureItems: list[dict[str, Any]] | None = None
+    install_steps: list[dict[str, Any]] | None = None
+    installSteps: list[dict[str, Any]] | None = None
+    owner_steps: list[dict[str, Any]] | None = None
+    ownerSteps: list[dict[str, Any]] | None = None
+    faq_items: list[dict[str, Any]] | None = None
+    faqItems: list[dict[str, Any]] | None = None
+
+    # Granular section texts
+    hero_headline: str | None = None
+    heroHeadline: str | None = None
+    hero_subheadline: str | None = None
+    heroSubheadline: str | None = None
+    hero_cta_primary_label: str | None = None
+    heroCtaPrimaryLabel: str | None = None
+    hero_cta_secondary_label: str | None = None
+    heroCtaSecondaryLabel: str | None = None
+    hero_cta_secondary_link: str | None = None
+    heroCtaSecondaryLink: str | None = None
+    hero_ad_free_text: str | None = None
+    heroAdFreeText: str | None = None
+    hero_trust_badge_1: str | None = None
+    heroTrustBadge1: str | None = None
+    hero_trust_badge_2: str | None = None
+    heroTrustBadge2: str | None = None
+    hero_trust_badge_3: str | None = None
+    heroTrustBadge3: str | None = None
+
+    owner_title: str | None = None
+    ownerTitle: str | None = None
+    owner_intro: str | None = None
+    ownerIntro: str | None = None
+    owner_wa_label: str | None = None
+    ownerWaLabel: str | None = None
+
+    about_title: str | None = None
+    aboutTitle: str | None = None
+    about_story: str | None = None
+    aboutStory: str | None = None
+
+    feedback_active: bool | None = None
+    feedbackActive: bool | None = None
+    feedback_title: str | None = None
+    feedbackTitle: str | None = None
+    feedback_desc: str | None = None
+    feedbackDesc: str | None = None
+    feedback_button_label: str | None = None
+    feedbackButtonLabel: str | None = None
+
+    final_cta_eyebrow: str | None = None
+    finalCtaEyebrow: str | None = None
+    final_cta_title: str | None = None
+    finalCtaTitle: str | None = None
+    final_cta_desc: str | None = None
+    finalCtaDesc: str | None = None
+    final_cta_button_label: str | None = None
+    finalCtaButtonLabel: str | None = None
+
+    footer_tagline: str | None = None
+    footerTagline: str | None = None
+    footer_copyright: str | None = None
+    footerCopyright: str | None = None
+
+    security_modal_title: str | None = None
+    securityModalTitle: str | None = None
+    security_modal_desc: str | None = None
+    securityModalDesc: str | None = None
+    security_modal_note: str | None = None
+    securityModalNote: str | None = None
+
+    legal_privacy: str | None = None
+    legalPrivacy: str | None = None
+    legal_terms: str | None = None
+    legalTerms: str | None = None
 
 
 _in_memory_settings: dict[str, Any] = {}
@@ -81,7 +172,7 @@ def _get_base_defaults() -> dict[str, Any]:
         "tagline": "Temukan kost impianmu dengan mudah di Pekanbaru",
         "contact_whatsapp": cfg.public_contact_whatsapp,
         "apk_url": cfg.public_apk_url,
-        "version_name": "v1.0.0-beta",
+        "version_name": "v1.0.1",
         "version_code": 1,
         "release_notes": "Rilis beta publik CariKostKita untuk mahasiswa dan warga Pekanbaru.",
         "support_email": "support@carikostkita.id",
@@ -90,8 +181,11 @@ def _get_base_defaults() -> dict[str, Any]:
         "instagram": "https://instagram.com/carikostkita",
         "facebook": "https://facebook.com/carikostkita",
         "tiktok": "https://tiktok.com/@carikostkita",
+        "youtube": "",
+        "linkedin": "",
         "site_title": "CariKostKita - Cari Kost Terpercaya di Pekanbaru",
         "site_description": "Platform pencarian kost terverifikasi dengan info harga, lokasi, dan fasilitas akurat.",
+        "meta_keywords": "cari kost pekanbaru, kost UIR, kost UNRI, kost Bukit Raya, APK CariKostKita",
         "target_city": "Pekanbaru",
         "apk_size": "6.9 MB",
         "min_android": "Android 8.0+",
@@ -103,8 +197,82 @@ def _get_base_defaults() -> dict[str, Any]:
         "banner_type": "promo",
         "hero_image_url": "",
         "logo_url": "",
+        "favicon_url": "",
+        "og_image_url": "",
         "github_url": "https://github.com/g-423/KosKita",
+        "brand_color": "#6D0808",
+        # Default Collections
+        "nav_links": [
+            {"id": "nav-1", "label": "Beranda", "href": "#beranda", "order": 1, "is_active": True},
+            {"id": "nav-2", "label": "Fitur", "href": "#fitur", "order": 2, "is_active": True},
+            {"id": "nav-3", "label": "Cara Install", "href": "#install", "order": 3, "is_active": True},
+            {"id": "nav-4", "label": "Untuk Pemilik Kost", "href": "#pemilik", "order": 4, "is_active": True},
+            {"id": "nav-5", "label": "FAQ", "href": "#faq", "order": 5, "is_active": True},
+        ],
+        "trust_items": [
+            {"id": "trust-1", "icon": "shield", "title": "Berkas resmi & terverifikasi", "desc": "Dirilis dari repositori resmi proyek tanpa adware atau pihak ketiga.", "order": 1, "is_active": True},
+            {"id": "trust-2", "icon": "bolt", "title": "Ringan & hemat kuota", "desc": "Ukuran berkas sangat ringkas agar cepat diunduh tanpa membebani memori ponsel.", "order": 2, "is_active": True},
+            {"id": "trust-3", "icon": "lock", "title": "Izin yang masuk akal", "desc": "Hanya izin lokasi untuk peta navigasi kost dan galeri foto bagi pemilik kost.", "order": 3, "is_active": True},
+        ],
+        "feature_items": [
+            {"id": "feat-1", "icon": "search", "title": "Pencarian Mudah", "desc": "Temukan kost sesuai lokasi kampus, rentang harga, dan fasilitas yang kamu butuhkan.", "order": 1, "is_active": True},
+            {"id": "feat-2", "icon": "file-lines", "title": "Informasi Lengkap", "desc": "Lihat detail kamar, foto asli terverifikasi, fasilitas lengkap, serta kontak langsung pemilik tanpa perantara.", "order": 2, "is_active": True},
+            {"id": "feat-3", "icon": "location-dot", "title": "Lokasi Strategis", "desc": "Pilihan kost terverifikasi di area strategis yang dekat dengan kampus dan pusat aktivitas.", "order": 3, "is_active": True},
+            {"id": "feat-4", "icon": "sliders", "title": "Tampilan Sederhana", "desc": "Desain antarmuka bersih, ringan, dan sangat mudah digunakan oleh siapa saja.", "order": 4, "is_active": True},
+        ],
+        "install_steps": [
+            {"id": "step-1", "step_number": "1", "title": "Download APK", "desc": "Klik tombol unduh untuk mendapatkan berkas aplikasi resmi.", "order": 1, "is_active": True},
+            {"id": "step-2", "step_number": "2", "title": "Konfirmasi Dialog", "desc": "Pilih \"Tetap Download\" jika muncul peringatan browser.", "order": 2, "is_active": True},
+            {"id": "step-3", "step_number": "3", "title": "Izinkan Sumber", "desc": "Buka berkas unduhan dan aktifkan izin instalasi dari sumber ini.", "order": 3, "is_active": True},
+            {"id": "step-4", "step_number": "4", "title": "Selesai!", "desc": "Buka aplikasi dan mulai mencari kost idamanmu.", "order": 4, "is_active": True},
+        ],
+        "owner_steps": [
+            {"id": "ostep-1", "title": "Unduh dan pasang aplikasi CariKostKita.", "order": 1, "is_active": True},
+            {"id": "ostep-2", "title": "Buka Profil, lalu pilih \"Daftar sebagai Pemilik Kost\".", "order": 2, "is_active": True},
+            {"id": "ostep-3", "title": "Isi identitas, alamat kost, fasilitas, dan foto kamar dengan lengkap.", "order": 3, "is_active": True},
+            {"id": "ostep-4", "title": "Tim verifikasi meninjau pengajuan Anda dalam kurun waktu 1x24 jam.", "order": 4, "is_active": True},
+            {"id": "ostep-5", "title": "Setelah disetujui, listing kost Anda langsung tayang dan dashboard pemilik dapat digunakan.", "order": 5, "is_active": True},
+        ],
+        "faq_items": [
+            {"id": "faq-1", "question": "Mengapa aplikasi belum ada di Google Play Store?", "answer": "Aplikasi sedang dalam tahap pra-rilis publik. Berkas APK dibagikan langsung agar para pencari kost bisa langsung menikmati kemudahan mencari kost sebelum tersedia di Play Store.", "order": 1, "is_active": True},
+            {"id": "faq-2", "question": "Apakah aman menginstal file APK ini?", "answer": "Sangat aman. Berkas APK dikompilasi langsung dari repositori resmi proyek tanpa injeksi kode pihak ketiga. Android akan menampilkan dialog standar yang aman untuk disetujui.", "order": 2, "is_active": True},
+            {"id": "faq-3", "question": "Versi Android apa yang didukung?", "answer": "Mendukung Android 8.0+ hingga versi Android yang lebih baru dengan ukuran hemat kuota.", "order": 3, "is_active": True},
+            {"id": "faq-4", "question": "Apakah mencari kost dikenakan biaya?", "answer": "Tidak. Layanan pencarian kost 100% gratis untuk para pencari kost tanpa biaya langganan, biaya admin, maupun komisi perantara.", "order": 4, "is_active": True},
+            {"id": "faq-5", "question": "Bagaimana jika data kost tidak sesuai?", "answer": "Gunakan fitur lapor di aplikasi atau hubungi kami langsung via WhatsApp atau email bantuan. Tim verifikasi kami akan segera menindaklanjuti.", "order": 5, "is_active": True},
+            {"id": "faq-6", "question": "Apakah pemilik kost bisa langsung mengunggah?", "answer": "Bisa! Setiap pengajuan kost akan ditinjau oleh tim kurasi kami dalam 1x24 jam untuk mencegah penipuan dan memastikan listing valid.", "order": 6, "is_active": True},
+        ],
+        # Section texts
+        "hero_headline": "Temukan Kost Nyaman & Terpercaya di Pekanbaru",
+        "hero_subheadline": "CariKostKita hadir untuk memudahkan kamu menemukan kost terbaik di Pekanbaru. Dengan tampilan yang simpel, cepat, dan lengkap, semua kebutuhan kost ada di genggaman.",
+        "hero_cta_primary_label": "Download APK",
+        "hero_cta_secondary_label": "Lihat Fitur",
+        "hero_cta_secondary_link": "#fitur",
+        "hero_ad_free_text": "Bebas Iklan",
+        "hero_trust_badge_1": "Mudah Digunakan",
+        "hero_trust_badge_2": "Data Terpercaya",
+        "hero_trust_badge_3": "Update Rutin",
+        "owner_title": "Anda punya kost di Pekanbaru?",
+        "owner_intro": "Daftarkan kost Anda di CariKostKita agar lebih mudah ditemukan calon penyewa mahasiswa dan pekerja tanpa komisi perantara.",
+        "owner_wa_label": "Daftar via WhatsApp",
+        "about_title": "Dibangun untuk Kebutuhan Pencari Kost",
+        "about_story": "CariKostKita adalah aplikasi yang dikembangkan untuk membantu masyarakat, terutama anak rantau dan mahasiswa, dalam mencari kost dengan lebih mudah, cepat, dan terpercaya.",
+        "feedback_active": True,
+        "feedback_title": "Bantu kami menyempurnakan CariKostKita",
+        "feedback_desc": "Menemukan bug atau punya usulan fitur untuk CariKostKita? Sampaikan masukan Anda langsung ke admin WhatsApp kami.",
+        "feedback_button_label": "Kirim Masukan via WhatsApp",
+        "final_cta_eyebrow": "JANGAN TUNGGU LAGI!",
+        "final_cta_title": "Yuk, Temukan Kost Terbaikmu Sekarang!",
+        "final_cta_desc": "Download CariKostKita sekarang dan mulai pencarian kost impianmu.",
+        "final_cta_button_label": "Download APK Sekarang",
+        "footer_tagline": "Kost terbaik, untuk masa depanmu.",
+        "footer_copyright": "© 2026 CariKostKita. All rights reserved.",
+        "security_modal_title": "Panduan Dialog Download Android",
+        "security_modal_desc": "Saat mengunduh berkas APK di luar Google Play Store, peramban (Chrome) akan menampilkan pesan standar keamanan:",
+        "security_modal_note": "Berkas APK CariKostKita 100% aman dan diverifikasi langsung dari repositori resmi proyek.",
+        "legal_privacy": "Kebijakan Privasi CariKostKita: Kami menghargai privasi Anda dan hanya menggunakan data untuk keperluan operasional layanan pencarian kost.",
+        "legal_terms": "Syarat & Ketentuan CariKostKita: Layanan ini disediakan secara gratis untuk mempermudah pencarian kost di Pekanbaru.",
     }
+
 
 
 def load_settings_from_database(context: AuthenticatedContext | None = None) -> dict[str, Any]:
@@ -192,37 +360,88 @@ def get_latest_release_payload() -> dict[str, Any]:
     return _in_memory_settings
 
 
+def _format_settings_response(settings: dict[str, Any]) -> dict[str, Any]:
+    """Helper to return consistent camelCase and snake_case properties for all clients."""
+    res = dict(settings)
+    alias_map = [
+        ("appName", "app_name"),
+        ("whatsapp", "contact_whatsapp"),
+        ("apkUrl", "apk_url"),
+        ("versionName", "version_name"),
+        ("releaseNotes", "release_notes"),
+        ("supportEmail", "support_email"),
+        ("contactPhone", "contact_phone"),
+        ("address", "office_address"),
+        ("siteTitle", "site_title"),
+        ("siteDescription", "site_description"),
+        ("metaKeywords", "meta_keywords"),
+        ("targetCity", "target_city"),
+        ("apkSize", "apk_size"),
+        ("minAndroid", "min_android"),
+        ("heroBadge1", "hero_badge_1"),
+        ("heroBadge2", "hero_badge_2"),
+        ("bannerActive", "banner_active"),
+        ("bannerText", "banner_text"),
+        ("bannerLink", "banner_link"),
+        ("bannerType", "banner_type"),
+        ("heroImageUrl", "hero_image_url"),
+        ("logoUrl", "logo_url"),
+        ("faviconUrl", "favicon_url"),
+        ("ogImageUrl", "og_image_url"),
+        ("githubUrl", "github_url"),
+        ("brandColor", "brand_color"),
+        ("navLinks", "nav_links"),
+        ("trustItems", "trust_items"),
+        ("featureItems", "feature_items"),
+        ("installSteps", "install_steps"),
+        ("ownerSteps", "owner_steps"),
+        ("faqItems", "faq_items"),
+        ("heroHeadline", "hero_headline"),
+        ("heroSubheadline", "hero_subheadline"),
+        ("heroCtaPrimaryLabel", "hero_cta_primary_label"),
+        ("heroCtaSecondaryLabel", "hero_cta_secondary_label"),
+        ("heroCtaSecondaryLink", "hero_cta_secondary_link"),
+        ("heroAdFreeText", "hero_ad_free_text"),
+        ("heroTrustBadge1", "hero_trust_badge_1"),
+        ("heroTrustBadge2", "hero_trust_badge_2"),
+        ("heroTrustBadge3", "hero_trust_badge_3"),
+        ("ownerTitle", "owner_title"),
+        ("ownerIntro", "owner_intro"),
+        ("ownerWaLabel", "owner_wa_label"),
+        ("aboutTitle", "about_title"),
+        ("aboutStory", "about_story"),
+        ("feedbackActive", "feedback_active"),
+        ("feedbackTitle", "feedback_title"),
+        ("feedbackDesc", "feedback_desc"),
+        ("feedbackButtonLabel", "feedback_button_label"),
+        ("finalCtaEyebrow", "final_cta_eyebrow"),
+        ("finalCtaTitle", "final_cta_title"),
+        ("finalCtaDesc", "final_cta_desc"),
+        ("finalCtaButtonLabel", "final_cta_button_label"),
+        ("footerTagline", "footer_tagline"),
+        ("footerCopyright", "footer_copyright"),
+        ("securityModalTitle", "security_modal_title"),
+        ("securityModalDesc", "security_modal_desc"),
+        ("securityModalNote", "security_modal_note"),
+        ("legalPrivacy", "legal_privacy"),
+        ("legalTerms", "legal_terms"),
+    ]
+    for camel, snake in alias_map:
+        val = res.get(snake) if snake in res else res.get(camel)
+        res[camel] = val
+        res[snake] = val
+    res["bannerActive"] = bool(res.get("banner_active"))
+    res["banner_active"] = bool(res.get("banner_active"))
+    return res
+
+
 @public_settings_router.get("")
 def read_full_public_settings() -> dict[str, Any]:
     """Public platform configuration consumed dynamically by the landing page."""
     settings = get_current_settings(None)
     return {
         "success": True,
-        "data": {
-            **settings,
-            "appName": settings.get("app_name"),
-            "whatsapp": settings.get("contact_whatsapp"),
-            "apkUrl": settings.get("apk_url"),
-            "versionName": settings.get("version_name"),
-            "releaseNotes": settings.get("release_notes"),
-            "supportEmail": settings.get("support_email"),
-            "contactPhone": settings.get("contact_phone"),
-            "address": settings.get("office_address"),
-            "siteTitle": settings.get("site_title"),
-            "siteDescription": settings.get("site_description"),
-            "targetCity": settings.get("target_city") or "Pekanbaru",
-            "apkSize": settings.get("apk_size") or "6.9 MB",
-            "minAndroid": settings.get("min_android") or "Android 8.0+",
-            "heroBadge1": settings.get("hero_badge_1") or "Lokasi dekat kampus & area strategis",
-            "heroBadge2": settings.get("hero_badge_2") or "Detail kost & foto kamar lengkap",
-            "bannerActive": bool(settings.get("banner_active")),
-            "bannerText": settings.get("banner_text") or "",
-            "bannerLink": settings.get("banner_link") or "",
-            "bannerType": settings.get("banner_type") or "promo",
-            "heroImageUrl": settings.get("hero_image_url") or "",
-            "logoUrl": settings.get("logo_url") or "",
-            "githubUrl": settings.get("github_url") or "https://github.com/g-423/KosKita",
-        },
+        "data": _format_settings_response(settings),
     }
 
 
@@ -254,33 +473,8 @@ def read_system_settings(
 ) -> dict[str, Any]:
     """Read platform configuration and release details."""
     settings = get_current_settings(context)
-    # Also provide camelCase aliases for Admin-Gue UI compatibility
     return {
-        "data": {
-            **settings,
-            "appName": settings.get("app_name"),
-            "whatsapp": settings.get("contact_whatsapp"),
-            "apkUrl": settings.get("apk_url"),
-            "versionName": settings.get("version_name"),
-            "releaseNotes": settings.get("release_notes"),
-            "supportEmail": settings.get("support_email"),
-            "contactPhone": settings.get("contact_phone"),
-            "address": settings.get("office_address"),
-            "siteTitle": settings.get("site_title"),
-            "siteDescription": settings.get("site_description"),
-            "targetCity": settings.get("target_city") or "Pekanbaru",
-            "apkSize": settings.get("apk_size") or "6.9 MB",
-            "minAndroid": settings.get("min_android") or "Android 8.0+",
-            "heroBadge1": settings.get("hero_badge_1") or "Lokasi dekat kampus & area strategis",
-            "heroBadge2": settings.get("hero_badge_2") or "Detail kost & foto kamar lengkap",
-            "bannerActive": bool(settings.get("banner_active")),
-            "bannerText": settings.get("banner_text") or "",
-            "bannerLink": settings.get("banner_link") or "",
-            "bannerType": settings.get("banner_type") or "promo",
-            "heroImageUrl": settings.get("hero_image_url") or "",
-            "logoUrl": settings.get("logo_url") or "",
-            "githubUrl": settings.get("github_url") or "https://github.com/g-423/KosKita",
-        }
+        "data": _format_settings_response(settings),
     }
 
 
@@ -293,70 +487,94 @@ def update_system_settings(
     global _in_memory_settings
     current = get_current_settings(context)
 
-    # Normalize fields (support both camelCase from Admin-Gue and snake_case)
-    app_name = update.app_name or update.appName or current.get("app_name")
-    tagline = update.tagline if update.tagline is not None else current.get("tagline")
-    whatsapp = update.contact_whatsapp or update.whatsapp or current.get("contact_whatsapp")
-    apk_url = update.apk_url or update.apkUrl or current.get("apk_url")
-    version_name = update.version_name or update.versionName or current.get("version_name")
-    version_code = update.version_code or current.get("version_code")
-    release_notes = update.release_notes or update.releaseNotes or current.get("release_notes")
-    support_email = update.support_email or update.supportEmail or current.get("support_email")
-    contact_phone = update.contact_phone or update.contactPhone or current.get("contact_phone")
-    office_address = update.office_address or update.address or current.get("office_address")
-    instagram = update.instagram if update.instagram is not None else current.get("instagram")
-    facebook = update.facebook if update.facebook is not None else current.get("facebook")
-    tiktok = update.tiktok if update.tiktok is not None else current.get("tiktok")
-    site_title = update.site_title or update.siteTitle or current.get("site_title")
-    site_description = update.site_description or update.siteDescription or current.get("site_description")
-    target_city = update.target_city or update.targetCity or current.get("target_city") or "Pekanbaru"
-    apk_size = update.apk_size or update.apkSize or current.get("apk_size") or "6.9 MB"
-    min_android = update.min_android or update.minAndroid or current.get("min_android") or "Android 8.0+"
-    hero_badge_1 = update.hero_badge_1 or update.heroBadge1 or current.get("hero_badge_1") or "Lokasi dekat kampus & area strategis"
-    hero_badge_2 = update.hero_badge_2 or update.heroBadge2 or current.get("hero_badge_2") or "Detail kost & foto kamar lengkap"
-    banner_active = (
-        update.banner_active
-        if update.banner_active is not None
-        else update.bannerActive
-        if update.bannerActive is not None
-        else current.get("banner_active", False)
-    )
-    banner_text = update.banner_text if update.banner_text is not None else (update.bannerText if update.bannerText is not None else current.get("banner_text"))
-    banner_link = update.banner_link if update.banner_link is not None else (update.bannerLink if update.bannerLink is not None else current.get("banner_link"))
-    banner_type = update.banner_type or update.bannerType or current.get("banner_type") or "promo"
-    hero_image_url = update.hero_image_url if update.hero_image_url is not None else (update.heroImageUrl if update.heroImageUrl is not None else current.get("hero_image_url"))
-    logo_url = update.logo_url if update.logo_url is not None else (update.logoUrl if update.logoUrl is not None else current.get("logo_url"))
-    github_url = update.github_url if update.github_url is not None else (update.githubUrl if update.githubUrl is not None else current.get("github_url"))
+    # Dump update dict excluding None
+    raw_data = update.model_dump(exclude_none=True)
+    if update.model_extra:
+        raw_data.update(update.model_extra)
 
-    new_settings = {
-        "app_name": app_name,
-        "tagline": tagline,
-        "contact_whatsapp": whatsapp,
-        "apk_url": apk_url,
-        "version_name": version_name,
-        "version_code": version_code,
-        "release_notes": release_notes,
-        "support_email": support_email,
-        "contact_phone": contact_phone,
-        "office_address": office_address,
-        "instagram": instagram,
-        "facebook": facebook,
-        "tiktok": tiktok,
-        "site_title": site_title,
-        "site_description": site_description,
-        "target_city": target_city,
-        "apk_size": apk_size,
-        "min_android": min_android,
-        "hero_badge_1": hero_badge_1,
-        "hero_badge_2": hero_badge_2,
-        "banner_active": bool(banner_active),
-        "banner_text": banner_text or "",
-        "banner_link": banner_link or "",
-        "banner_type": banner_type or "promo",
-        "hero_image_url": hero_image_url or "",
-        "logo_url": logo_url or "",
-        "github_url": github_url or "https://github.com/g-423/KosKita",
-    }
+    new_settings = dict(current)
+
+    field_mappings = [
+        ("app_name", ["app_name", "appName"]),
+        ("tagline", ["tagline"]),
+        ("contact_whatsapp", ["contact_whatsapp", "whatsapp"]),
+        ("apk_url", ["apk_url", "apkUrl"]),
+        ("version_name", ["version_name", "versionName"]),
+        ("version_code", ["version_code"]),
+        ("release_notes", ["release_notes", "releaseNotes"]),
+        ("support_email", ["support_email", "supportEmail"]),
+        ("contact_phone", ["contact_phone", "contactPhone"]),
+        ("office_address", ["office_address", "address"]),
+        ("instagram", ["instagram"]),
+        ("facebook", ["facebook"]),
+        ("tiktok", ["tiktok"]),
+        ("youtube", ["youtube"]),
+        ("linkedin", ["linkedin"]),
+        ("site_title", ["site_title", "siteTitle"]),
+        ("site_description", ["site_description", "siteDescription"]),
+        ("meta_keywords", ["meta_keywords", "metaKeywords"]),
+        ("target_city", ["target_city", "targetCity"]),
+        ("apk_size", ["apk_size", "apkSize"]),
+        ("min_android", ["min_android", "minAndroid"]),
+        ("hero_badge_1", ["hero_badge_1", "heroBadge1"]),
+        ("hero_badge_2", ["hero_badge_2", "heroBadge2"]),
+        ("banner_active", ["banner_active", "bannerActive"]),
+        ("banner_text", ["banner_text", "bannerText"]),
+        ("banner_link", ["banner_link", "bannerLink"]),
+        ("banner_type", ["banner_type", "bannerType"]),
+        ("hero_image_url", ["hero_image_url", "heroImageUrl"]),
+        ("logo_url", ["logo_url", "logoUrl"]),
+        ("favicon_url", ["favicon_url", "faviconUrl"]),
+        ("og_image_url", ["og_image_url", "ogImageUrl"]),
+        ("github_url", ["github_url", "githubUrl"]),
+        ("brand_color", ["brand_color", "brandColor"]),
+        ("nav_links", ["nav_links", "navLinks"]),
+        ("trust_items", ["trust_items", "trustItems"]),
+        ("feature_items", ["feature_items", "featureItems"]),
+        ("install_steps", ["install_steps", "installSteps"]),
+        ("owner_steps", ["owner_steps", "ownerSteps"]),
+        ("faq_items", ["faq_items", "faqItems"]),
+        ("hero_headline", ["hero_headline", "heroHeadline"]),
+        ("hero_subheadline", ["hero_subheadline", "heroSubheadline"]),
+        ("hero_cta_primary_label", ["hero_cta_primary_label", "heroCtaPrimaryLabel"]),
+        ("hero_cta_secondary_label", ["hero_cta_secondary_label", "heroCtaSecondaryLabel"]),
+        ("hero_cta_secondary_link", ["hero_cta_secondary_link", "heroCtaSecondaryLink"]),
+        ("hero_ad_free_text", ["hero_ad_free_text", "heroAdFreeText"]),
+        ("hero_trust_badge_1", ["hero_trust_badge_1", "heroTrustBadge1"]),
+        ("hero_trust_badge_2", ["hero_trust_badge_2", "heroTrustBadge2"]),
+        ("hero_trust_badge_3", ["hero_trust_badge_3", "heroTrustBadge3"]),
+        ("owner_title", ["owner_title", "ownerTitle"]),
+        ("owner_intro", ["owner_intro", "ownerIntro"]),
+        ("owner_wa_label", ["owner_wa_label", "ownerWaLabel"]),
+        ("about_title", ["about_title", "aboutTitle"]),
+        ("about_story", ["about_story", "aboutStory"]),
+        ("feedback_active", ["feedback_active", "feedbackActive"]),
+        ("feedback_title", ["feedback_title", "feedbackTitle"]),
+        ("feedback_desc", ["feedback_desc", "feedbackDesc"]),
+        ("feedback_button_label", ["feedback_button_label", "feedbackButtonLabel"]),
+        ("final_cta_eyebrow", ["final_cta_eyebrow", "finalCtaEyebrow"]),
+        ("final_cta_title", ["final_cta_title", "finalCtaTitle"]),
+        ("final_cta_desc", ["final_cta_desc", "finalCtaDesc"]),
+        ("final_cta_button_label", ["final_cta_button_label", "finalCtaButtonLabel"]),
+        ("footer_tagline", ["footer_tagline", "footerTagline"]),
+        ("footer_copyright", ["footer_copyright", "footerCopyright"]),
+        ("security_modal_title", ["security_modal_title", "securityModalTitle"]),
+        ("security_modal_desc", ["security_modal_desc", "securityModalDesc"]),
+        ("security_modal_note", ["security_modal_note", "securityModalNote"]),
+        ("legal_privacy", ["legal_privacy", "legalPrivacy"]),
+        ("legal_terms", ["legal_terms", "legalTerms"]),
+    ]
+
+    for primary_key, source_keys in field_mappings:
+        for k in source_keys:
+            if k in raw_data:
+                new_settings[primary_key] = raw_data[k]
+                break
+
+    # Pass through any additional custom fields
+    for k, v in raw_data.items():
+        if k not in new_settings:
+            new_settings[k] = v
 
     _in_memory_settings = new_settings
 
@@ -371,31 +589,9 @@ def update_system_settings(
         except Exception as inner_exc:
             logger.warning("Could not persist system settings to database bio: %s", inner_exc)
 
+    formatted = _format_settings_response(new_settings)
     return {
         "success": True,
-        "data": {
-            **new_settings,
-            "appName": app_name,
-            "whatsapp": whatsapp,
-            "apkUrl": apk_url,
-            "versionName": version_name,
-            "releaseNotes": release_notes,
-            "supportEmail": support_email,
-            "contactPhone": contact_phone,
-            "address": office_address,
-            "siteTitle": site_title,
-            "siteDescription": site_description,
-            "targetCity": target_city,
-            "apkSize": apk_size,
-            "minAndroid": min_android,
-            "heroBadge1": hero_badge_1,
-            "heroBadge2": hero_badge_2,
-            "bannerActive": bool(banner_active),
-            "bannerText": banner_text or "",
-            "bannerLink": banner_link or "",
-            "bannerType": banner_type or "promo",
-            "heroImageUrl": hero_image_url or "",
-            "logoUrl": logo_url or "",
-            "githubUrl": github_url or "https://github.com/g-423/KosKita",
-        },
+        "data": formatted,
     }
+
