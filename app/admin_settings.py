@@ -67,18 +67,36 @@ class PlatformSettingsUpdate(BaseModel):
     bannerLink: str | None = Field(default=None, max_length=500)
     banner_type: str | None = Field(default=None, max_length=50)
     bannerType: str | None = Field(default=None, max_length=50)
-    hero_image_url: str | None = Field(default=None, max_length=1024)
-    heroImageUrl: str | None = Field(default=None, max_length=1024)
-    logo_url: str | None = Field(default=None, max_length=1024)
-    logoUrl: str | None = Field(default=None, max_length=1024)
-    favicon_url: str | None = Field(default=None, max_length=1024)
-    faviconUrl: str | None = Field(default=None, max_length=1024)
-    og_image_url: str | None = Field(default=None, max_length=1024)
-    ogImageUrl: str | None = Field(default=None, max_length=1024)
+    hero_image_url: str | None = None
+    heroImageUrl: str | None = None
+    logo_url: str | None = None
+    logoUrl: str | None = None
+    footer_logo_url: str | None = None
+    footerLogoUrl: str | None = None
+    app_icon_url: str | None = None
+    appIconUrl: str | None = None
+    favicon_url: str | None = None
+    faviconUrl: str | None = None
+    og_image_url: str | None = None
+    ogImageUrl: str | None = None
     github_url: str | None = Field(default=None, max_length=500)
     githubUrl: str | None = Field(default=None, max_length=500)
     brand_color: str | None = Field(default=None, max_length=30)
     brandColor: str | None = Field(default=None, max_length=30)
+
+    # Popup Dialog Configuration
+    popup_active: bool | None = None
+    popupActive: bool | None = None
+    popup_title: str | None = None
+    popupTitle: str | None = None
+    popup_content: str | None = None
+    popupContent: str | None = None
+    popup_image_url: str | None = None
+    popupImageUrl: str | None = None
+    popup_button_label: str | None = None
+    popupButtonLabel: str | None = None
+    popup_button_url: str | None = None
+    popupButtonUrl: str | None = None
 
     # Structured collections & sections
     nav_links: list[dict[str, Any]] | None = None
@@ -149,6 +167,8 @@ class PlatformSettingsUpdate(BaseModel):
     footer_copyright: str | None = None
     footerCopyright: str | None = None
 
+    security_modal_active: bool | None = None
+    securityModalActive: bool | None = None
     security_modal_title: str | None = None
     securityModalTitle: str | None = None
     security_modal_desc: str | None = None
@@ -197,8 +217,16 @@ def _get_base_defaults() -> dict[str, Any]:
         "banner_type": "promo",
         "hero_image_url": "",
         "logo_url": "",
+        "footer_logo_url": "",
+        "app_icon_url": "",
         "favicon_url": "",
         "og_image_url": "",
+        "popup_active": False,
+        "popup_title": "",
+        "popup_content": "",
+        "popup_image_url": "",
+        "popup_button_label": "",
+        "popup_button_url": "",
         "github_url": "https://github.com/g-423/KosKita",
         "brand_color": "#6D0808",
         # Default Collections
@@ -266,6 +294,7 @@ def _get_base_defaults() -> dict[str, Any]:
         "final_cta_button_label": "Download APK Sekarang",
         "footer_tagline": "Kost terbaik, untuk masa depanmu.",
         "footer_copyright": "© 2026 CariKostKita. All rights reserved.",
+        "security_modal_active": True,
         "security_modal_title": "Panduan Dialog Download Android",
         "security_modal_desc": "Saat mengunduh berkas APK di luar Google Play Store, peramban (Chrome) akan menampilkan pesan standar keamanan:",
         "security_modal_note": "Berkas APK CariKostKita 100% aman dan diverifikasi langsung dari repositori resmi proyek.",
@@ -386,8 +415,16 @@ def _format_settings_response(settings: dict[str, Any]) -> dict[str, Any]:
         ("bannerType", "banner_type"),
         ("heroImageUrl", "hero_image_url"),
         ("logoUrl", "logo_url"),
+        ("footerLogoUrl", "footer_logo_url"),
+        ("appIconUrl", "app_icon_url"),
         ("faviconUrl", "favicon_url"),
         ("ogImageUrl", "og_image_url"),
+        ("popupActive", "popup_active"),
+        ("popupTitle", "popup_title"),
+        ("popupContent", "popup_content"),
+        ("popupImageUrl", "popup_image_url"),
+        ("popupButtonLabel", "popup_button_label"),
+        ("popupButtonUrl", "popup_button_url"),
         ("githubUrl", "github_url"),
         ("brandColor", "brand_color"),
         ("navLinks", "nav_links"),
@@ -420,6 +457,7 @@ def _format_settings_response(settings: dict[str, Any]) -> dict[str, Any]:
         ("finalCtaButtonLabel", "final_cta_button_label"),
         ("footerTagline", "footer_tagline"),
         ("footerCopyright", "footer_copyright"),
+        ("securityModalActive", "security_modal_active"),
         ("securityModalTitle", "security_modal_title"),
         ("securityModalDesc", "security_modal_desc"),
         ("securityModalNote", "security_modal_note"),
@@ -432,6 +470,12 @@ def _format_settings_response(settings: dict[str, Any]) -> dict[str, Any]:
         res[snake] = val
     res["bannerActive"] = bool(res.get("banner_active"))
     res["banner_active"] = bool(res.get("banner_active"))
+    res["popupActive"] = bool(res.get("popup_active"))
+    res["popup_active"] = bool(res.get("popup_active"))
+    res["securityModalActive"] = bool(res.get("security_modal_active", True))
+    res["security_modal_active"] = bool(res.get("security_modal_active", True))
+    res["feedbackActive"] = bool(res.get("feedback_active", True))
+    res["feedback_active"] = bool(res.get("feedback_active", True))
     return res
 
 
@@ -524,8 +568,16 @@ def update_system_settings(
         ("banner_type", ["banner_type", "bannerType"]),
         ("hero_image_url", ["hero_image_url", "heroImageUrl"]),
         ("logo_url", ["logo_url", "logoUrl"]),
+        ("footer_logo_url", ["footer_logo_url", "footerLogoUrl"]),
+        ("app_icon_url", ["app_icon_url", "appIconUrl"]),
         ("favicon_url", ["favicon_url", "faviconUrl"]),
         ("og_image_url", ["og_image_url", "ogImageUrl"]),
+        ("popup_active", ["popup_active", "popupActive"]),
+        ("popup_title", ["popup_title", "popupTitle"]),
+        ("popup_content", ["popup_content", "popupContent"]),
+        ("popup_image_url", ["popup_image_url", "popupImageUrl"]),
+        ("popup_button_label", ["popup_button_label", "popupButtonLabel"]),
+        ("popup_button_url", ["popup_button_url", "popupButtonUrl"]),
         ("github_url", ["github_url", "githubUrl"]),
         ("brand_color", ["brand_color", "brandColor"]),
         ("nav_links", ["nav_links", "navLinks"]),
@@ -558,6 +610,7 @@ def update_system_settings(
         ("final_cta_button_label", ["final_cta_button_label", "finalCtaButtonLabel"]),
         ("footer_tagline", ["footer_tagline", "footerTagline"]),
         ("footer_copyright", ["footer_copyright", "footerCopyright"]),
+        ("security_modal_active", ["security_modal_active", "securityModalActive"]),
         ("security_modal_title", ["security_modal_title", "securityModalTitle"]),
         ("security_modal_desc", ["security_modal_desc", "securityModalDesc"]),
         ("security_modal_note", ["security_modal_note", "securityModalNote"]),
