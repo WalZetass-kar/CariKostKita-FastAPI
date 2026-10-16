@@ -4,9 +4,10 @@ from __future__ import annotations
 
 import json
 import logging
+from datetime import datetime, timezone
 from typing import Any
 from pydantic import BaseModel, ConfigDict, Field
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Response, status
 
 from app.admin_auth import get_admin_context, get_admin_management_context
 from app.auth import AuthenticatedContext
@@ -184,6 +185,75 @@ class PlatformSettingsUpdate(BaseModel):
 
 _in_memory_settings: dict[str, Any] = {}
 
+#: Realtime channel/event names consumed by the Landing Page.
+#: The payload intentionally carries only revision metadata + changed key names
+#: (public information). Full content is always re-fetched from FastAPI so the
+#: database-confirmed state is the source of truth.
+REALTIME_CHANNEL = "landing-settings"
+REALTIME_EVENT = "settings_updated"
+
+_NO_STORE_HEADERS = {
+    "Cache-Control": "no-store, no-cache, must-revalidate, proxy-revalidate",
+    "Pragma": "no-cache",
+    "Expires": "0",
+}
+
+
+def _now_iso() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
+def get_settings_revision() -> dict[str, Any]:
+    """Return the current settings revision metadata."""
+    return {
+        "revision": int(_in_memory_settings.get("_revision") or 0),
+        "updated_at": _in_memory_settings.get("_updated_at") or "",
+    }
+
+
+def _bump_settings_revision(
+    changed_keys: list[str], base_revision: int | None = None
+) -> dict[str, Any]:
+    """Increment the revision AFTER a successful in-memory commit.
+
+    When the durable RPC mints a revision (database sequence, globally
+    monotonic across all API instances), adopt it verbatim instead of the
+    per-instance counter so two instances can never issue colliding
+    revisions that landing clients would wrongly dedupe. Must only be
+    called after the new settings have been stored in
+    ``_in_memory_settings`` so public readers never observe a revision that
+    points at stale content.
+    """
+    if isinstance(base_revision, int) and base_revision > 0:
+        revision = base_revision
+    else:
+        revision = int(_in_memory_settings.get("_revision") or 0) + 1
+    _in_memory_settings["_revision"] = revision
+    _in_memory_settings["_updated_at"] = _now_iso()
+    return {
+        "revision": revision,
+        "updated_at": _in_memory_settings["_updated_at"],
+        "changed_keys": sorted(set(changed_keys)),
+    }
+
+
+def build_settings_updated_event(changed_keys: list[str] | None = None) -> dict[str, Any]:
+    """Build the Supabase Realtime broadcast payload for a settings change.
+
+    The payload contains no secrets and no full content, only pointers that
+    tell subscribers to re-fetch the confirmed state from FastAPI.
+    """
+    meta = get_settings_revision()
+    return {
+        "channel": REALTIME_CHANNEL,
+        "event": REALTIME_EVENT,
+        "payload": {
+            "revision": meta["revision"],
+            "updated_at": meta["updated_at"],
+            "changed_keys": sorted(set(changed_keys or [])),
+        },
+    }
+
 
 def _get_base_defaults() -> dict[str, Any]:
     cfg = get_settings()
@@ -331,7 +401,21 @@ def load_settings_from_database(context: AuthenticatedContext | None = None) -> 
             if hasattr(client, "rpc"):
                 rpc_res = client.rpc("get_platform_settings").execute()
                 if rpc_res.data and isinstance(rpc_res.data, dict) and rpc_res.data:
+                    # The database is the revision authority: a cold instance
+                    # adopts the stored revision so it converges instead of
+                    # re-minting revision 1 over newer content. Local memory
+                    # wins only when the stored document carries no revision.
+                    prev_revision = int(_in_memory_settings.get("_revision") or 0)
+                    prev_updated_at = _in_memory_settings.get("_updated_at") or ""
                     _in_memory_settings = {**defaults, **rpc_res.data}
+                    loaded_revision = int(_in_memory_settings.get("_revision") or 0)
+                    if loaded_revision > 0:
+                        _in_memory_settings["_revision"] = max(prev_revision, loaded_revision)
+                        if not _in_memory_settings.get("_updated_at"):
+                            _in_memory_settings["_updated_at"] = prev_updated_at
+                    elif prev_revision:
+                        _in_memory_settings["_revision"] = prev_revision
+                        _in_memory_settings["_updated_at"] = prev_updated_at
                     return {**defaults, **_in_memory_settings}
         except Exception as exc:
             logger.debug("RPC get_platform_settings failed: %s", exc)
@@ -391,7 +475,11 @@ def get_latest_release_payload() -> dict[str, Any]:
 
 def _format_settings_response(settings: dict[str, Any]) -> dict[str, Any]:
     """Helper to return consistent camelCase and snake_case properties for all clients."""
-    res = dict(settings)
+    res = {k: v for k, v in dict(settings).items() if not k.startswith("_")}
+    # Realtime revision metadata: never part of the editable content, always
+    # present so subscribers can dedupe/out-of-order-guard events.
+    res["revision"] = int(settings.get("_revision") or 0)
+    res["updated_at"] = settings.get("_updated_at") or ""
     alias_map = [
         ("appName", "app_name"),
         ("whatsapp", "contact_whatsapp"),
@@ -480,18 +568,58 @@ def _format_settings_response(settings: dict[str, Any]) -> dict[str, Any]:
 
 
 @public_settings_router.get("")
-def read_full_public_settings() -> dict[str, Any]:
+def read_full_public_settings(response: Response) -> dict[str, Any]:
     """Public platform configuration consumed dynamically by the landing page."""
     settings = get_current_settings(None)
+    for key, value in _NO_STORE_HEADERS.items():
+        response.headers[key] = value
+    response.headers["ETag"] = f'W/"landing-settings-{int(settings.get("_revision") or 0)}"'
     return {
         "success": True,
         "data": _format_settings_response(settings),
     }
 
 
+@public_settings_router.get("/version")
+def read_public_settings_version(response: Response) -> dict[str, Any]:
+    """Lightweight revision pointer for realtime fallback version checks.
+
+    Clients with a live Supabase Realtime subscription never need to call this;
+    it exists only so disconnected clients can detect a change with a tiny
+    payload instead of refetching the full settings document.
+    """
+    settings = get_current_settings(None)
+    for key, value in _NO_STORE_HEADERS.items():
+        response.headers[key] = value
+    return {"success": True, "data": get_settings_revision()}
+
+
+@public_settings_router.get("/realtime")
+def read_public_realtime_config(response: Response) -> dict[str, Any]:
+    """Public Realtime wiring info (no secrets).
+
+    Returns the channel/event names landing clients must subscribe to and the
+    current revision. The Supabase URL/anon key itself is distributed via the
+    landing page's own public environment, never through this payload.
+    """
+    for key, value in _NO_STORE_HEADERS.items():
+        response.headers[key] = value
+    return {
+        "success": True,
+        "data": {
+            **get_settings_revision(),
+            "channel": REALTIME_CHANNEL,
+            "event": REALTIME_EVENT,
+            "tables": ["platform_settings", "advertisements", "application_releases"],
+        },
+    }
+
+
 @public_settings_router.get("/ads")
-def read_public_ads() -> dict[str, Any]:
+def read_public_ads(response: Response) -> dict[str, Any]:
     """Public advertisements / banners for website promotion."""
+    for key, value in _NO_STORE_HEADERS.items():
+        response.headers[key] = value
     try:
         from supabase import create_client
         cfg = get_settings()
@@ -526,6 +654,7 @@ def read_system_settings(
 def update_system_settings(
     update: PlatformSettingsUpdate,
     context: AuthenticatedContext = Depends(get_admin_management_context),
+    response: Response = None,  # noqa: B008 - FastAPI injects the response
 ) -> dict[str, Any]:
     """Update platform configuration and latest release (Super Admin only)."""
     global _in_memory_settings
@@ -631,20 +760,61 @@ def update_system_settings(
 
     _in_memory_settings = new_settings
 
-    # Persist via RPC set_platform_settings and fallback to users.bio
+    # Persist via RPC set_platform_settings and fallback to users.bio.
+    # Persistence is attempted BEFORE the revision bump is advertised, so a
+    # broadcast event always points at state this instance has committed.
+    # Internal `_revision`/`_updated_at` keys are stripped from the payload:
+    # only the database may mint revisions (global sequence), never clients.
+    # The outcome is reported truthfully: success here means the API committed
+    # the change; `persistence.rpc/bio_fallback` tells whether a durable
+    # database write confirmed it.
+    persist_payload = {k: v for k, v in new_settings.items() if not k.startswith("_")}
+    rpc_ok = False
+    bio_ok = False
+    rpc_revision: int | None = None
     try:
-        context.database.rpc("set_platform_settings", {"p_settings": new_settings}).execute()
+        rpc_res = context.database.rpc(
+            "set_platform_settings", {"p_settings": persist_payload}
+        ).execute()
+        rpc_ok = True
+        rpc_data = getattr(rpc_res, "data", None)
+        if isinstance(rpc_data, dict) and isinstance(rpc_data.get("revision"), int):
+            rpc_revision = rpc_data["revision"]
     except Exception as exc:
         logger.warning("Could not set platform settings via RPC: %s", exc)
         try:
             raw_bio = json.dumps({"system_settings": new_settings})
             context.database.table("users").update({"bio": raw_bio}).eq("role", "developer").execute()
+            bio_ok = True
         except Exception as inner_exc:
             logger.warning("Could not persist system settings to database bio: %s", inner_exc)
+
+    # The set of keys whose effective value actually changed; drives the
+    # realtime `changed_keys` hint so subscribers can update selectively.
+    changed_keys: list[str] = []
+    for primary_key in dict.fromkeys(k for k, _ in field_mappings):
+        if new_settings.get(primary_key) != current.get(primary_key):
+            changed_keys.append(primary_key)
+    for k, v in raw_data.items():
+        if k not in ("revision", "updated_at") and new_settings.get(k) != current.get(k):
+            if k not in changed_keys:
+                changed_keys.append(k)
+
+    revision_meta = _bump_settings_revision(changed_keys, base_revision=rpc_revision)
+    realtime_event = build_settings_updated_event(changed_keys)
+
+    if response is not None:
+        for key, value in _NO_STORE_HEADERS.items():
+            response.headers[key] = value
 
     formatted = _format_settings_response(new_settings)
     return {
         "success": True,
         "data": formatted,
+        "revision": revision_meta["revision"],
+        "updated_at": revision_meta["updated_at"],
+        "changed_keys": revision_meta["changed_keys"],
+        "persistence": {"rpc": rpc_ok, "bio_fallback": bio_ok},
+        "realtime": realtime_event,
     }
 

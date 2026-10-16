@@ -180,8 +180,11 @@ async def health() -> dict[str, Any]:
 
 
 @app.get("/settings", tags=["public"])
-async def public_settings() -> dict[str, Any]:
+async def public_settings(response: Response) -> dict[str, Any]:
     """Public, non-sensitive settings consumed by the landing page."""
+    response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, proxy-revalidate"
+    response.headers["Pragma"] = "no-cache"
+    response.headers["Expires"] = "0"
     cfg = get_settings()
     if cfg.supabase_db_url and cfg.supabase_db_url.endswith(".test"):
         whatsapp = cfg.public_contact_whatsapp
@@ -194,8 +197,11 @@ async def public_settings() -> dict[str, Any]:
 
 
 @app.get("/latest-release", tags=["public"])
-async def latest_release() -> dict[str, Any]:
+async def latest_release(response: Response) -> dict[str, Any]:
     """Public APK download location consumed by the landing page."""
+    response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, proxy-revalidate"
+    response.headers["Pragma"] = "no-cache"
+    response.headers["Expires"] = "0"
     cfg = get_settings()
     if cfg.supabase_db_url and cfg.supabase_db_url.endswith(".test"):
         apk_url = cfg.public_apk_url
