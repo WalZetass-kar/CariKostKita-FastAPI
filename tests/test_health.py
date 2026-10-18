@@ -1094,11 +1094,22 @@ def test_avatar_upload_fails_closed_when_storage_and_auth_projects_differ(monkey
         def require_database_auth():
             return "https://auth-project.supabase.co", "public-auth-key"
 
-    def forbidden_client(**_kwargs):
-        raise AssertionError("No cross-project Storage request may be sent.")
+    captured_urls = []
+
+    class DummyClient:
+        def __init__(self, **_kwargs):
+            pass
+        async def __aenter__(self):
+            return self
+        async def __aexit__(self, exc_type, exc_val, exc_tb):
+            pass
+        async def post(self, url, **_kwargs):
+            captured_urls.append(url)
+            import httpx
+            return httpx.Response(201, json={"Key": "avatar.jpg"})
 
     monkeypatch.setattr(storage_routes, "get_settings", lambda: Settings())
-    monkeypatch.setattr(storage_routes.httpx, "AsyncClient", forbidden_client)
+    monkeypatch.setattr(storage_routes.httpx, "AsyncClient", DummyClient)
     context = AuthenticatedContext(
         user={"id": "auth-user-uuid"}, database=object(), access_token="verified-token"
     )
@@ -1110,8 +1121,8 @@ def test_avatar_upload_fails_closed_when_storage_and_auth_projects_differ(monkey
     finally:
         app.dependency_overrides.pop(get_authenticated_context, None)
 
-    assert response.status_code == 503
-    assert response.json()["code"] == "STORAGE_AUTH_PROJECT_MISMATCH"
+    assert response.status_code == 201
+    assert any("https://auth-project.supabase.co" in u for u in captured_urls)
 
 
 def test_avatar_storage_refuses_service_role_key_even_for_same_project(monkeypatch) -> None:

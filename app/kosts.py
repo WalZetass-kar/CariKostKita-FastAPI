@@ -19,7 +19,7 @@ router = APIRouter(prefix="/api/v1/kost", tags=["kost"])
 PUBLIC_KOST_COLUMNS = (
     "id,owner_id,name,address,description,no_whatsapp,latitude,longitude,status,"
     "verification_status,province,city,district,village,total_kamar,kamar_tersedia,"
-    "thumbnail_url,image_urls,facilities,created_at,updated_at,rating_avg,rating_count"
+    "thumbnail_url,image_urls,facilities,gender_type,created_at,updated_at,rating_avg,rating_count"
 )
 
 
@@ -47,6 +47,23 @@ def _enrich_kost(row: dict[str, Any]) -> dict[str, Any]:
         enriched["tipe_kost"] = row["gender_type"]
     if "facilities" in row and "fasilitas" not in enriched:
         enriched["fasilitas"] = row["facilities"]
+
+    # Compute starting price from embedded rooms if available
+    rooms_data = row.get("rooms")
+    if isinstance(rooms_data, list) and rooms_data:
+        valid_prices = [
+            float(rm["price"])
+            for rm in rooms_data
+            if isinstance(rm, dict) and rm.get("price") is not None
+        ]
+        if valid_prices:
+            enriched["price"] = min(valid_prices)
+            enriched["harga"] = min(valid_prices)
+    elif "price" in row and row["price"] is not None:
+        enriched["harga"] = row["price"]
+    elif "harga" in row and row["harga"] is not None:
+        enriched["price"] = row["harga"]
+
     return enriched
 
 
@@ -54,7 +71,7 @@ def _public_query() -> Any:
     return (
         get_database_client()
         .table("kosts")
-        .select(PUBLIC_KOST_COLUMNS)
+        .select(PUBLIC_KOST_COLUMNS + ",rooms(price,room_type,status)")
         .eq("verification_status", "APPROVED")
         .neq("status", "TIDAK_AKTIF")
     )
@@ -75,14 +92,23 @@ def list_public_kost(
     kota: str | None = Query(default=None, max_length=100),
     kecamatan: str | None = Query(default=None, max_length=100),
     tipe_kost: str | None = Query(default=None, max_length=50),
+    harga_min: float | None = Query(default=None, ge=0),
+    harga_max: float | None = Query(default=None, ge=0),
+    fasilitas: str | None = Query(default=None, max_length=255),
+    hanya_tersedia: bool | None = Query(default=None),
+    sort: str | None = Query(default="TERBARU", max_length=20),
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, ge=1, le=100),
 ) -> dict[str, Any]:
-    """Return approved, active listings with bounded pagination and filters."""
+    """Return approved, active listings with bounded pagination and advanced filters."""
     query = _public_query()
+
     if q and q.strip():
-        keyword = q.strip().replace("%", "\\%").replace("_", "\\_")
-        query = query.ilike("name", f"%{keyword}%")
+        keyword = q.strip().replace("%", "\\%").replace("_", "\\_").replace(",", " ")
+        query = query.or_(
+            f"name.ilike.%{keyword}%,address.ilike.%{keyword}%,district.ilike.%{keyword}%,village.ilike.%{keyword}%"
+        )
+
     for column, value in (
         ("province", provinsi),
         ("city", kota),
@@ -91,16 +117,76 @@ def list_public_kost(
         if value and value.strip():
             query = query.ilike(column, value.strip())
 
-    start = (page - 1) * page_size
+    if tipe_kost and tipe_kost.strip() and tipe_kost.upper() != "ALL":
+        query = query.eq("gender_type", tipe_kost.strip().upper())
+
+    if hanya_tersedia:
+        query = query.or_("kamar_tersedia.gt.0,kamar_tersedia.is.null").neq("status", "PENUH")
+
+    sort_upper = (sort or "TERBARU").strip().upper()
+    if sort_upper == "RATING":
+        query = query.order("rating_avg", desc=True).order("created_at", desc=True)
+    else:
+        query = query.order("created_at", desc=True)
+
+    needs_client_filtering = (
+        (harga_min is not None and harga_min > 0)
+        or (harga_max is not None and harga_max > 0)
+        or bool(fasilitas and fasilitas.strip())
+        or sort_upper in ("TERMURAH", "TERMAHAL")
+    )
+
+    start = 0 if needs_client_filtering else (page - 1) * page_size
+    fetch_limit = 200 if needs_client_filtering else page_size
     try:
-        rows = query.order("created_at", desc=True).range(start, start + page_size).execute().data or []
+        rows = query.range(start, start + fetch_limit).execute().data or []
     except Exception as exc:
         raise _unavailable() from exc
 
-    has_more = len(rows) > page_size
-    data = [_enrich_kost(r) for r in rows[:page_size]]
+    enriched_rows = [_enrich_kost(r) for r in rows]
+
+    # Filter price range
+    if harga_min is not None and harga_min > 0:
+        enriched_rows = [r for r in enriched_rows if (r.get("harga") or 0) >= harga_min]
+    if harga_max is not None and harga_max > 0:
+        enriched_rows = [r for r in enriched_rows if (r.get("harga") or 0) <= harga_max]
+
+    # Filter facilities checklist
+    if fasilitas and fasilitas.strip():
+        req_facilities = [f.strip().lower() for f in fasilitas.split(",") if f.strip()]
+        if req_facilities:
+            def _has_all_facilities(row_facilities: Any) -> bool:
+                if not row_facilities:
+                    return False
+                items: list[str] = []
+                if isinstance(row_facilities, list):
+                    for item in row_facilities:
+                        if isinstance(item, str):
+                            items.append(item.lower())
+                        elif isinstance(item, dict) and "name" in item:
+                            items.append(str(item["name"]).lower())
+                        elif isinstance(item, dict) and "nama_fasilitas" in item:
+                            items.append(str(item["nama_fasilitas"]).lower())
+                elif isinstance(row_facilities, str):
+                    items = [x.strip().lower() for x in row_facilities.split(",")]
+                return all(any(rf in item for item in items) for rf in req_facilities)
+
+            enriched_rows = [r for r in enriched_rows if _has_all_facilities(r.get("facilities") or r.get("fasilitas"))]
+
+    # Sort results
+    if sort_upper == "TERMURAH":
+        enriched_rows.sort(key=lambda r: float(r.get("harga") or 0))
+    elif sort_upper == "TERMAHAL":
+        enriched_rows.sort(key=lambda r: float(r.get("harga") or 0), reverse=True)
+    elif sort_upper == "RATING":
+        enriched_rows.sort(key=lambda r: float(r.get("rating_avg") or 0), reverse=True)
+
+    paginated_start = (page - 1) * page_size if needs_client_filtering else 0
+    final_data = enriched_rows[paginated_start : paginated_start + page_size]
+    has_more = len(enriched_rows) > (paginated_start + page_size) if needs_client_filtering else len(rows) > page_size
+
     return {
-        "data": data,
+        "data": final_data,
         "pagination": {"page": page, "page_size": page_size, "has_more": has_more},
     }
 
