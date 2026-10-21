@@ -19,48 +19,16 @@ from main import app
 from app import admin_settings
 from app.admin_auth import get_admin_context, get_admin_management_context
 from app.auth import AuthenticatedContext
-
-
-class DummyTable:
-    def __init__(self, data=None):
-        self._data = data or []
-
-    def select(self, *args, **kwargs):
-        return self
-
-    def eq(self, *args, **kwargs):
-        return self
-
-    def order(self, *args, **kwargs):
-        return self
-
-    def limit(self, *args, **kwargs):
-        return self
-
-    def update(self, payload):
-        self._data = [payload]
-        return self
-
-    def execute(self):
-        class Result:
-            data = self._data
-
-        return Result()
-
-
-class DummyDB:
-    def table(self, name):
-        return DummyTable([{"id": 6, "role": "developer", "bio": ""}])
-
-    def rpc(self, *args, **kwargs):
-        raise RuntimeError("RPC not deployed in test")
+from support import FakeSettingsStoreDatabase
 
 
 def _setup():
     ctx = AuthenticatedContext(
         access_token="test-token",
         user={"id": "mock-admin", "email": "admin@carikostkita.id"},
-        database=DummyDB(),
+        # The durable store is deployed in this simulation: the revision is
+        # minted by the database sequence, exactly like production.
+        database=FakeSettingsStoreDatabase(start_revision=0),
     )
     app.dependency_overrides[get_admin_context] = lambda: ctx
     app.dependency_overrides[get_admin_management_context] = lambda: ctx

@@ -244,6 +244,41 @@ ini secara lokal, menunggu migration/RLS dan build terverifikasi.
 Inventaris lengkap pemanggilan API pada Admin-Gue, Landing Page, dan aplikasi
 Android tersedia di [`docs/CLIENT_API_AUDIT.md`](docs/CLIENT_API_AUDIT.md).
 
+## Landing settings (CMS)
+
+Konten Landing Page disimpan di satu tabel `platform_settings` dengan baris
+`key = 'landing_settings'`. Satu-satunya jalur tulis dan baca adalah fungsi
+`SECURITY DEFINER` `set_platform_settings(jsonb)` / `get_platform_settings()`;
+`users.bio` tidak lagi dipakai sebagai fallback.
+
+- `GET /api/v1/admin/settings` — konfigurasi platform untuk dashboard.
+ butuh bearer token dengan role tepercaya. Gagal `503
+  SETTINGS_STORE_UNAVAILABLE` bila store durable tidak terjangkau, supaya
+  dashboard tidak menampilkan default seolah-olah CMS kosong.
+- `PATCH /api/v1/admin/settings` — upsert konten. Butuh role `admin`/
+  `super_admin`. Bila penyimpanan durable gagal, respons `503
+  SETTINGS_PERSISTENCE_UNAVAILABLE` dan perubahan **tidak** dianggap
+  tersimpan. Berhasil: `{success, data, revision, updated_at, changed_keys,
+  persistence, realtime}`.
+  `persistence.revision_durable` menandai apakah revisi dipatok sequence
+  database.
+- `GET /api/v1/public/settings` — konfigurasi publik untuk Landing Page.
+  Wajib `Cache-Control: no-store` dan `ETag: W/"landing-settings-<revision>"`.
+  Payload memuat `revision`, `updated_at`, dan `settings_source`
+  (`database` | `memory` | `unavailable` | `defaults`).
+- `GET /api/v1/public/settings/version` — pointer revisi ringan untuk
+  fallback polling.
+- `GET /api/v1/public/settings/realtime` — wiring Realtime untuk browser:
+  nama channel/event, tabel yang dipublish, revisi, dan — hanya bila key
+  database terbukti ber-role JWT `anon` — `supabase_url` +
+  `supabase_anon_key`. Key `service_role` tidak pernah dilayani.
+- `GET /api/v1/public/settings/ads` — iklan aktif (read-only).
+
+Revisi hanya boleh berasal dari sequence database
+(`landing_settings_rev_seq`). API tidak pernah membuat counter per-instance:
+dua instance Vercel dapat memiliki angka yang sama dan membuat landing
+salah mengabaikan konten yang lebih baru.
+
 ## Aturan
 
 -   Base URL production: `https://carikostkitafastapi.vercel.app`.

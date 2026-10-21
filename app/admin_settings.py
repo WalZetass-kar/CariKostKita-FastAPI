@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import json
 import logging
 from datetime import datetime, timezone
@@ -185,6 +186,18 @@ class PlatformSettingsUpdate(BaseModel):
 
 _in_memory_settings: dict[str, Any] = {}
 
+#: Where the currently served settings came from.
+#:
+#: "database"   -> read from the durable store (``get_platform_settings`` RPC).
+#: "memory"     -> this instance committed a change but could not confirm a
+#:                 durable revision (never advertised as authoritative).
+#: "defaults"   -> neither the durable store nor a local commit was available.
+#:
+#: The public payload exposes this as ``settings_source`` so the dashboard and
+#: the landing page can tell "the CMS is empty" apart from "the CMS is not
+#: connected", instead of silently rendering built-in defaults.
+_settings_source: str = "defaults"
+
 #: Realtime channel/event names consumed by the Landing Page.
 #: The payload intentionally carries only revision metadata + changed key names
 #: (public information). Full content is always re-fetched from FastAPI so the
@@ -203,37 +216,94 @@ def _now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
+def _anon_key_claims() -> dict[str, Any] | None:
+    """Decode the claims of the configured database key, if it is a JWT.
+
+    The key is never logged or returned verbatim; only its claims are used to
+    prove the key is browser-safe before it is published to a public endpoint.
+    """
+    key = (get_settings().supabase_db_key or "").strip()
+    if not key:
+        return None
+    parts = key.split(".")
+    if len(parts) != 3:
+        return None
+    try:
+        padded = parts[1] + "=" * (-len(parts[1]) % 4)
+        claims = json.loads(base64.urlsafe_b64decode(padded).decode("utf-8"))
+    except Exception:
+        return None
+    return claims if isinstance(claims, dict) else None
+
+
+def public_realtime_credentials() -> dict[str, str]:
+    """Return the browser-safe Supabase credentials for Realtime, if provable.
+
+    Only a key whose JWT role is exactly ``anon`` may be published. A
+    service-role key (or any key that cannot be proven to be ``anon``) is
+    never returned, so a misconfigured backend can not leak admin credentials
+    to every browser that loads the landing page.
+    """
+    cfg = get_settings()
+    url = (cfg.supabase_db_url or "").strip()
+    key = (cfg.supabase_db_key or "").strip()
+    if not url or not key:
+        return {}
+    claims = _anon_key_claims()
+    if not claims:
+        return {}
+    if str(claims.get("role", "")).strip().lower() != "anon":
+        logger.warning("Configured database key is not an anon key; realtime credentials withheld.")
+        return {}
+    return {"supabase_url": url, "supabase_anon_key": key}
+
+
 def get_settings_revision() -> dict[str, Any]:
-    """Return the current settings revision metadata."""
+    """Return the current settings revision metadata.
+
+    The revision is only ever adopted from the durable store. A per-instance
+    counter is never published, because two Vercel instances could mint the
+    same number and landing clients would then wrongly discard the newer
+    content.
+    """
     return {
         "revision": int(_in_memory_settings.get("_revision") or 0),
         "updated_at": _in_memory_settings.get("_updated_at") or "",
+        "source": _settings_source,
     }
 
 
 def _bump_settings_revision(
-    changed_keys: list[str], base_revision: int | None = None
+    changed_keys: list[str],
+    base_revision: int | None = None,
+    base_updated_at: str | None = None,
 ) -> dict[str, Any]:
-    """Increment the revision AFTER a successful in-memory commit.
+    """Publish the revision AFTER the new settings were committed.
 
-    When the durable RPC mints a revision (database sequence, globally
-    monotonic across all API instances), adopt it verbatim instead of the
-    per-instance counter so two instances can never issue colliding
-    revisions that landing clients would wrongly dedupe. Must only be
-    called after the new settings have been stored in
+    ``base_revision`` is the revision minted by the durable store (database
+    sequence, globally monotonic across all API instances) and is adopted
+    verbatim. When the store did not mint one, the previously known revision
+    is kept instead of inventing a local counter: an invented number could
+    collide with another instance and make landing clients ignore a newer
+    revision. ``revision_durable`` reports which of the two happened.
+
+    Must only be called after the new settings have been stored in
     ``_in_memory_settings`` so public readers never observe a revision that
     points at stale content.
     """
-    if isinstance(base_revision, int) and base_revision > 0:
-        revision = base_revision
+    revision_durable = isinstance(base_revision, int) and base_revision >= 0
+    if revision_durable:
+        revision = int(base_revision)
+        _in_memory_settings["_revision"] = revision
     else:
-        revision = int(_in_memory_settings.get("_revision") or 0) + 1
-    _in_memory_settings["_revision"] = revision
-    _in_memory_settings["_updated_at"] = _now_iso()
+        revision = int(_in_memory_settings.get("_revision") or 0)
+    updated_at = base_updated_at or _in_memory_settings.get("_updated_at") or _now_iso()
+    _in_memory_settings["_updated_at"] = updated_at
     return {
         "revision": revision,
-        "updated_at": _in_memory_settings["_updated_at"],
+        "updated_at": updated_at,
         "changed_keys": sorted(set(changed_keys)),
+        "revision_durable": revision_durable,
     }
 
 
@@ -374,9 +444,58 @@ def _get_base_defaults() -> dict[str, Any]:
 
 
 
+def _read_platform_settings_document(client: Any) -> dict[str, Any] | None:
+    """Read the durable CMS document.
+
+    Returns ``None`` when the store cannot be reached at all, and a (possibly
+    empty) dictionary when the store answered. An empty document is a healthy
+    but unused CMS and must not be confused with an unreachable store.
+
+    ``get_platform_settings`` is the only supported read path. The former
+    ``users.bio`` fallback is gone on purpose: it overwrote the ``bio`` column
+    of *every* ``developer`` row and it could never carry a durable revision,
+    so it silently destroyed other administrators' profile data.
+    """
+    if client is None or not hasattr(client, "rpc"):
+        return None
+    try:
+        rpc_res = client.rpc("get_platform_settings").execute()
+    except Exception as exc:
+        logger.warning("RPC get_platform_settings failed: %s", exc)
+        return None
+    data = getattr(rpc_res, "data", None)
+    if isinstance(data, list):
+        data = data[0] if data else None
+    if data is None:
+        return {}
+    if isinstance(data, dict):
+        return data
+    return {}
+
+
+def _ensure_durable_revision(client: Any) -> int | None:
+    """Ask the store to backfill a sequence-minted revision when it is missing.
+
+    Documents written before the revision stamp existed carry no `_revision`,
+    which silently disabled the landing page's revision guard. The repair is
+    a no-op when the document already has a revision.
+    """
+    if client is None or not hasattr(client, "rpc"):
+        return None
+    try:
+        rpc_res = client.rpc("ensure_platform_settings_revision").execute()
+    except Exception as exc:
+        logger.info("Platform settings revision repair is not available: %s", exc)
+        return None
+    data = getattr(rpc_res, "data", None)
+    if isinstance(data, dict) and isinstance(data.get("revision"), int):
+        return int(data["revision"])
+    return None
+
+
 def load_settings_from_database(context: AuthenticatedContext | None = None) -> dict[str, Any]:
-    """Explicitly load settings from Supabase RPC get_platform_settings or users.bio."""
-    global _in_memory_settings
+    """Load the platform settings from the durable Supabase store."""
+    global _in_memory_settings, _settings_source
     defaults = _get_base_defaults()
 
     client = None
@@ -395,51 +514,30 @@ def load_settings_from_database(context: AuthenticatedContext | None = None) -> 
         except Exception as exc:
             logger.debug("Failed creating anon client for system settings: %s", exc)
 
-    if client is not None:
-        # 1. Try RPC get_platform_settings
-        try:
-            if hasattr(client, "rpc"):
-                rpc_res = client.rpc("get_platform_settings").execute()
-                if rpc_res.data and isinstance(rpc_res.data, dict) and rpc_res.data:
-                    # The database is the revision authority: a cold instance
-                    # adopts the stored revision so it converges instead of
-                    # re-minting revision 1 over newer content. Local memory
-                    # wins only when the stored document carries no revision.
-                    prev_revision = int(_in_memory_settings.get("_revision") or 0)
-                    prev_updated_at = _in_memory_settings.get("_updated_at") or ""
-                    _in_memory_settings = {**defaults, **rpc_res.data}
-                    loaded_revision = int(_in_memory_settings.get("_revision") or 0)
-                    if loaded_revision > 0:
-                        _in_memory_settings["_revision"] = max(prev_revision, loaded_revision)
-                        if not _in_memory_settings.get("_updated_at"):
-                            _in_memory_settings["_updated_at"] = prev_updated_at
-                    elif prev_revision:
-                        _in_memory_settings["_revision"] = prev_revision
-                        _in_memory_settings["_updated_at"] = prev_updated_at
-                    return {**defaults, **_in_memory_settings}
-        except Exception as exc:
-            logger.debug("RPC get_platform_settings failed: %s", exc)
+    document = _read_platform_settings_document(client)
+    if document is not None:
+        # The database is the revision authority: a cold instance adopts the
+        # stored revision so it converges instead of re-minting revision 1 over
+        # newer content. Local memory wins only when the stored document
+        # carries no revision.
+        prev_revision = int(_in_memory_settings.get("_revision") or 0)
+        prev_updated_at = _in_memory_settings.get("_updated_at") or ""
+        _in_memory_settings = {**defaults, **document}
+        loaded_revision = int(_in_memory_settings.get("_revision") or 0)
+        if loaded_revision > 0:
+            _in_memory_settings["_revision"] = max(prev_revision, loaded_revision)
+            if not _in_memory_settings.get("_updated_at"):
+                _in_memory_settings["_updated_at"] = prev_updated_at
+        elif prev_revision:
+            _in_memory_settings["_revision"] = prev_revision
+            _in_memory_settings["_updated_at"] = prev_updated_at
+        _settings_source = "database"
+        return {**defaults, **_in_memory_settings}
 
-        # 2. Fallback to direct select from users.bio if authenticated context
-        if context is not None:
-            try:
-                res = (
-                    client.table("users")
-                    .select("bio")
-                    .eq("role", "developer")
-                    .order("id", desc=False)
-                    .limit(1)
-                    .execute()
-                )
-                if res.data and res.data[0].get("bio"):
-                    raw_bio = res.data[0]["bio"]
-                    if raw_bio.strip().startswith("{") and "system_settings" in raw_bio:
-                        parsed = json.loads(raw_bio)
-                        if isinstance(parsed.get("system_settings"), dict):
-                            _in_memory_settings = {**defaults, **parsed["system_settings"]}
-            except Exception as exc:
-                logger.debug("Failed reading system settings from users table: %s", exc)
-
+    # The durable store is unreachable. Keep serving whatever this instance
+    # already knows, but flag the source so callers can tell the difference
+    # between "CMS is empty" and "CMS is not connected".
+    _settings_source = "memory" if _in_memory_settings else "unavailable"
     return {**defaults, **_in_memory_settings}
 
 
@@ -452,11 +550,13 @@ def get_current_settings(context: AuthenticatedContext | None = None) -> dict[st
 
 
 def get_public_settings_payload() -> dict[str, Any]:
-    """Get dynamic public settings overrides."""
+    """Get dynamic public settings overrides.
+
+    The durable store is the single source of truth. When it cannot be read
+    the already-known content is served, so the landing page keeps working
+    instead of silently switching to built-in defaults.
+    """
     global _in_memory_settings
-    cfg = get_settings()
-    if cfg.supabase_db_url and cfg.supabase_db_url.endswith(".test"):
-        return {}
     if not _in_memory_settings:
         load_settings_from_database(None)
     return _in_memory_settings
@@ -465,9 +565,6 @@ def get_public_settings_payload() -> dict[str, Any]:
 def get_latest_release_payload() -> dict[str, Any]:
     """Get dynamic latest release overrides."""
     global _in_memory_settings
-    cfg = get_settings()
-    if cfg.supabase_db_url and cfg.supabase_db_url.endswith(".test"):
-        return {}
     if not _in_memory_settings:
         load_settings_from_database(None)
     return _in_memory_settings
@@ -480,6 +577,9 @@ def _format_settings_response(settings: dict[str, Any]) -> dict[str, Any]:
     # present so subscribers can dedupe/out-of-order-guard events.
     res["revision"] = int(settings.get("_revision") or 0)
     res["updated_at"] = settings.get("_updated_at") or ""
+    # Where the served content came from, so a client can tell "the CMS is
+    # empty" apart from "the CMS store is not connected".
+    res["settings_source"] = _settings_source
     alias_map = [
         ("appName", "app_name"),
         ("whatsapp", "contact_whatsapp"),
@@ -598,9 +698,15 @@ def read_public_settings_version(response: Response) -> dict[str, Any]:
 def read_public_realtime_config(response: Response) -> dict[str, Any]:
     """Public Realtime wiring info (no secrets).
 
-    Returns the channel/event names landing clients must subscribe to and the
-    current revision. The Supabase URL/anon key itself is distributed via the
-    landing page's own public environment, never through this payload.
+    Returns the channel/event names landing clients must subscribe to, the
+    current revision, and - when it can be proven to be browser-safe - the
+    ``anon`` Supabase credentials. Publishing the ``anon`` key here means the
+    landing page and the admin dashboard do not depend on build-time
+    ``NEXT_PUBLIC_SUPABASE_*`` variables being present, which is the single
+    reason the realtime push path was previously dormant.
+
+    A service-role key can never be returned: the role claim must be exactly
+    ``anon``.
     """
     for key, value in _NO_STORE_HEADERS.items():
         response.headers[key] = value
@@ -611,6 +717,7 @@ def read_public_realtime_config(response: Response) -> dict[str, Any]:
             "channel": REALTIME_CHANNEL,
             "event": REALTIME_EVENT,
             "tables": ["platform_settings", "advertisements", "application_releases"],
+            **public_realtime_credentials(),
         },
     }
 
@@ -643,8 +750,30 @@ def read_public_ads(response: Response) -> dict[str, Any]:
 def read_system_settings(
     context: AuthenticatedContext = Depends(get_admin_context),
 ) -> dict[str, Any]:
-    """Read platform configuration and release details."""
-    settings = get_current_settings(context)
+    """Read platform configuration and release details.
+
+    The durable store is re-read on every call so the dashboard always shows
+    the database-confirmed state. When the store cannot be reached the request
+    fails loudly instead of returning built-in defaults that would look like
+    an empty CMS.
+    """
+    settings = load_settings_from_database(context)
+    if _settings_source != "database":
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail={
+                "detail": (
+                    "Platform settings store is not reachable. Apply "
+                    "supabase_landing_settings_persistence.sql to the database project."
+                ),
+                "code": "SETTINGS_STORE_UNAVAILABLE",
+            },
+        )
+    if int(settings.get("_revision") or 0) <= 0:
+        # A document stored before the revision stamp existed: backfill one so
+        # the landing page's revision guard works again.
+        if _ensure_durable_revision(context.database):
+            settings = load_settings_from_database(context)
     return {
         "data": _format_settings_response(settings),
     }
@@ -657,7 +786,7 @@ def update_system_settings(
     response: Response = None,  # noqa: B008 - FastAPI injects the response
 ) -> dict[str, Any]:
     """Update platform configuration and latest release (Super Admin only)."""
-    global _in_memory_settings
+    global _in_memory_settings, _settings_source
     current = get_current_settings(context)
 
     # Dump update dict excluding None
@@ -758,36 +887,57 @@ def update_system_settings(
         if k not in new_settings:
             new_settings[k] = v
 
-    _in_memory_settings = new_settings
-
-    # Persist via RPC set_platform_settings and fallback to users.bio.
-    # Persistence is attempted BEFORE the revision bump is advertised, so a
-    # broadcast event always points at state this instance has committed.
+    # Persist via the durable RPC BEFORE this instance advertises the new
+    # content. There is deliberately no `users.bio` fallback any more: it
+    # overwrote the bio column of every `developer` row and could never carry
+    # a durable revision, so it silently destroyed other administrators'
+    # profile data and lost the edit on the next cold start.
     # Internal `_revision`/`_updated_at` keys are stripped from the payload:
     # only the database may mint revisions (global sequence), never clients.
-    # The outcome is reported truthfully: success here means the API committed
-    # the change; `persistence.rpc/bio_fallback` tells whether a durable
-    # database write confirmed it.
     persist_payload = {k: v for k, v in new_settings.items() if not k.startswith("_")}
-    rpc_ok = False
-    bio_ok = False
     rpc_revision: int | None = None
+    rpc_updated_at: str | None = None
     try:
         rpc_res = context.database.rpc(
             "set_platform_settings", {"p_settings": persist_payload}
         ).execute()
-        rpc_ok = True
         rpc_data = getattr(rpc_res, "data", None)
-        if isinstance(rpc_data, dict) and isinstance(rpc_data.get("revision"), int):
-            rpc_revision = rpc_data["revision"]
+        if isinstance(rpc_data, dict):
+            if isinstance(rpc_data.get("revision"), int):
+                rpc_revision = rpc_data["revision"]
+            if isinstance(rpc_data.get("updated_at"), str):
+                rpc_updated_at = rpc_data["updated_at"]
     except Exception as exc:
-        logger.warning("Could not set platform settings via RPC: %s", exc)
-        try:
-            raw_bio = json.dumps({"system_settings": new_settings})
-            context.database.table("users").update({"bio": raw_bio}).eq("role", "developer").execute()
-            bio_ok = True
-        except Exception as inner_exc:
-            logger.warning("Could not persist system settings to database bio: %s", inner_exc)
+        logger.warning("Could not persist platform settings via RPC: %s", exc)
+        # The edit is NOT durable. Refuse it instead of reporting a success
+        # that would vanish on the next cold start.
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail={
+                "detail": (
+                    "Platform settings could not be stored durably, so the change was "
+                    "not saved. Apply supabase_landing_settings_persistence.sql and retry."
+                ),
+                "code": "SETTINGS_PERSISTENCE_UNAVAILABLE",
+            },
+        ) from exc
+
+    # Adopt the authoritative revision. If the deployed RPC did not report one,
+    # read it back from the stored document so the revision stays global and
+    # monotonic instead of falling back to a per-instance counter.
+    if rpc_revision is None:
+        stored = _read_platform_settings_document(context.database)
+        if stored is not None:
+            try:
+                rpc_revision = int(stored.get("_revision") or 0)
+            except (TypeError, ValueError):
+                rpc_revision = None
+            if isinstance(stored.get("_updated_at"), str):
+                rpc_updated_at = stored["_updated_at"]
+
+    # The change is durable now: this instance may serve it.
+    _in_memory_settings = new_settings
+    _settings_source = "database"
 
     # The set of keys whose effective value actually changed; drives the
     # realtime `changed_keys` hint so subscribers can update selectively.
@@ -800,7 +950,9 @@ def update_system_settings(
             if k not in changed_keys:
                 changed_keys.append(k)
 
-    revision_meta = _bump_settings_revision(changed_keys, base_revision=rpc_revision)
+    revision_meta = _bump_settings_revision(
+        changed_keys, base_revision=rpc_revision, base_updated_at=rpc_updated_at
+    )
     realtime_event = build_settings_updated_event(changed_keys)
 
     if response is not None:
@@ -814,7 +966,12 @@ def update_system_settings(
         "revision": revision_meta["revision"],
         "updated_at": revision_meta["updated_at"],
         "changed_keys": revision_meta["changed_keys"],
-        "persistence": {"rpc": rpc_ok, "bio_fallback": bio_ok},
+        "persistence": {
+            "rpc": True,
+            "durable": True,
+            "revision_durable": revision_meta["revision_durable"],
+            "source": _settings_source,
+        },
         "realtime": realtime_event,
     }
 

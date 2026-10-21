@@ -22,6 +22,7 @@ from app.crash_reports import router as crash_reports_router
 from app.admin_auth import router as admin_auth_router
 from app.admin_analytics import router as admin_analytics_router
 from app.admin_kosts import router as admin_kosts_router
+from app.admin_bulk_import import router as admin_bulk_import_router
 from app.admin_users import router as admin_users_router
 from app.admin_overview import router as admin_overview_router
 from app.admin_ads import router as admin_ads_router
@@ -102,6 +103,7 @@ app.include_router(crash_reports_router)
 app.include_router(admin_auth_router)
 app.include_router(admin_analytics_router)
 app.include_router(admin_kosts_router)
+app.include_router(admin_bulk_import_router)
 app.include_router(admin_users_router)
 app.include_router(admin_overview_router)
 app.include_router(admin_ads_router)
@@ -186,10 +188,10 @@ async def public_settings(response: Response) -> dict[str, Any]:
     response.headers["Pragma"] = "no-cache"
     response.headers["Expires"] = "0"
     cfg = get_settings()
-    if cfg.supabase_db_url and cfg.supabase_db_url.endswith(".test"):
-        whatsapp = cfg.public_contact_whatsapp
-    else:
-        whatsapp = get_public_settings_payload().get("contact_whatsapp") or cfg.public_contact_whatsapp
+    whatsapp = (
+        get_public_settings_payload().get("contact_whatsapp")
+        or cfg.public_contact_whatsapp
+    )
     return {
         "success": True,
         "data": {"contact_whatsapp": whatsapp},
@@ -203,10 +205,7 @@ async def latest_release(response: Response) -> dict[str, Any]:
     response.headers["Pragma"] = "no-cache"
     response.headers["Expires"] = "0"
     cfg = get_settings()
-    if cfg.supabase_db_url and cfg.supabase_db_url.endswith(".test"):
-        apk_url = cfg.public_apk_url
-    else:
-        apk_url = get_latest_release_payload().get("apk_url") or cfg.public_apk_url
+    apk_url = get_latest_release_payload().get("apk_url") or cfg.public_apk_url
     if apk_url and not apk_url.startswith(("http://", "https://")):
         base = (cfg.app_url or "https://carikostkitafastapi.vercel.app").rstrip("/")
         apk_url = f"{base}/{apk_url.lstrip('/')}"

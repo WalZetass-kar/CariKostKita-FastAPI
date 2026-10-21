@@ -36,6 +36,62 @@ def _unavailable() -> HTTPException:
     )
 
 
+def record_activity(
+    context: AuthenticatedContext,
+    *,
+    action_type: str,
+    description: str,
+    target_type: str | None = None,
+    target_id: str | None = None,
+    actor_id: int | None = None,
+    actor_name: str | None = None,
+) -> bool:
+    """Append an audit row for a server-side action.
+
+    The row must match the production schema exactly: ``user_id`` (bigint,
+    NOT NULL), ``actor_name``, ``action_type``, ``description``,
+    ``target_type`` and ``target_id``, each with the documented length limit.
+    Any other column name is rejected by PostgREST, which used to make the
+    audit trail disappear silently while the action itself succeeded.
+
+    Returns ``True`` when the row was written. Failures are logged and
+    reported as ``False`` so a caller can decide whether the action itself
+    must be rolled back.
+    """
+    resolved_actor = actor_id
+    if resolved_actor is None:
+        resolved_actor = context.app_user_id
+    if resolved_actor is None:
+        try:
+            resolved_actor = get_app_user_id(context)
+        except HTTPException:
+            resolved_actor = None
+    if resolved_actor is None:
+        logger.warning("Activity log skipped: no verified actor identity")
+        return False
+
+    row: dict[str, Any] = {
+        "user_id": int(resolved_actor),
+        "action_type": (action_type or "").strip()[:80],
+        "description": (description or "").strip()[:1000],
+    }
+    if not row["action_type"] or not row["description"]:
+        logger.warning("Activity log skipped: empty action or description")
+        return False
+    if target_type:
+        row["target_type"] = target_type.strip()[:80]
+    if target_id:
+        row["target_id"] = str(target_id).strip()[:100]
+    if actor_name:
+        row["actor_name"] = actor_name.strip()[:120]
+    try:
+        context.database.table("activity_logs").insert(row).execute()
+    except Exception as exc:
+        logger.warning("Could not write activity log: %s", exc)
+        return False
+    return True
+
+
 @me_router.post("", status_code=status.HTTP_201_CREATED)
 def create_my_activity_log(
     request: ActivityLogCreate,

@@ -3,37 +3,7 @@ from fastapi.testclient import TestClient
 
 from main import app
 from app.auth import AuthenticatedContext
-
-
-class DummyDatabaseTable:
-    def __init__(self, data=None):
-        self._data = data or []
-
-    def select(self, *args, **kwargs):
-        return self
-
-    def eq(self, *args, **kwargs):
-        return self
-
-    def order(self, *args, **kwargs):
-        return self
-
-    def limit(self, *args, **kwargs):
-        return self
-
-    def update(self, payload):
-        self._data = [payload]
-        return self
-
-    def execute(self):
-        class Result:
-            data = self._data
-        return Result()
-
-
-class DummyDatabase:
-    def table(self, name):
-        return DummyDatabaseTable([{"id": 6, "role": "developer", "bio": ""}])
+from support import FakeSettingsStoreDatabase
 
 
 @pytest.fixture
@@ -41,7 +11,7 @@ def super_admin_context():
     return AuthenticatedContext(
         access_token="test-superadmin-token",
         user={"id": "mock-admin-auth-id", "email": "admin@carikostkita.id"},
-        database=DummyDatabase(),
+        database=FakeSettingsStoreDatabase(),
     )
 
 
@@ -54,11 +24,12 @@ def test_admin_settings_get_and_patch(super_admin_context):
     client = TestClient(app)
 
     try:
-        # 1. Read default settings
+        # 1. Read the durable settings
         res = client.get("/api/v1/admin/settings")
         assert res.status_code == 200
         assert "data" in res.json()
         assert "whatsapp" in res.json()["data"]
+        assert res.json()["data"]["settings_source"] == "database"
 
         # 2. Update settings (change WhatsApp and APK URL and landing content)
         new_payload = {

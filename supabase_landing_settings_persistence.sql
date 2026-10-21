@@ -77,6 +77,12 @@ CREATE SEQUENCE IF NOT EXISTS public.landing_settings_rev_seq
 
 /* -------------------------------------------------------------------------
    3. Read path: public CMS content for the landing page (via FastAPI).
+
+   The stored document ALWAYS carries `_revision` and `_updated_at`:
+     - `_revision` falls back to 0 for a row written before this migration,
+     - `_updated_at` falls back to the row's own `updated_at` column.
+   Without this, a reader could not tell "never saved" from "saved by an
+   older build", and the landing page's revision guard stayed inert.
 ------------------------------------------------------------------------- */
 CREATE OR REPLACE FUNCTION public.get_platform_settings()
 RETURNS jsonb
@@ -85,19 +91,90 @@ STABLE
 SECURITY DEFINER
 SET search_path = pg_catalog, public
 AS $$
-    -- Tolerant of a pre-existing `value` column typed as text OR jsonb:
-    -- we only ever store valid JSON in the 'landing_settings' row, and an
-    -- absent row yields NULL so callers fall back to '{}'.
+    WITH stored_row AS (
+        SELECT (value::text)::jsonb AS doc,
+               updated_at          AS row_updated_at
+        FROM public.platform_settings
+        WHERE key = 'landing_settings'
+        LIMIT 1
+    )
     SELECT COALESCE(
-        (SELECT (value::text)::jsonb
-         FROM public.platform_settings
-         WHERE key = 'landing_settings'
-         LIMIT 1),
+        (
+            SELECT doc || jsonb_build_object(
+                       '_revision',
+                       CASE
+                           WHEN COALESCE(doc ->> '_revision', '') ~ '^[0-9]+$'
+                               THEN (doc ->> '_revision')::bigint
+                           ELSE 0
+                       END,
+                       '_updated_at',
+                       COALESCE(NULLIF(doc ->> '_updated_at', ''),
+                                NULLIF(row_updated_at::text, ''),
+                                '')
+                   )
+            FROM stored_row
+        ),
         '{}'::jsonb
     );
 $$;
 REVOKE ALL ON FUNCTION public.get_platform_settings() FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.get_platform_settings() TO anon, authenticated;
+
+/* -------------------------------------------------------------------------
+   3b. Revision repair (authenticated only).
+
+   Backfills a real sequence-minted revision for a document that was stored
+   before the revision stamp existed, so the revision becomes globally
+   monotonic again. It only ever touches the single public CMS row and never
+   changes the editable content.
+------------------------------------------------------------------------- */
+CREATE OR REPLACE FUNCTION public.ensure_platform_settings_revision()
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, public
+AS $$
+DECLARE
+    doc jsonb;
+    v_rev bigint;
+    v_updated_at timestamptz;
+BEGIN
+    SELECT (value::text)::jsonb, updated_at
+      INTO doc, v_updated_at
+      FROM public.platform_settings
+     WHERE key = 'landing_settings'
+     LIMIT 1;
+
+    IF doc IS NULL THEN
+        RETURN jsonb_build_object('ok', true, 'revision', 0, 'updated_at', '');
+    END IF;
+
+    IF COALESCE(doc ->> '_revision', '') ~ '^[0-9]+$'
+       AND (doc ->> '_revision')::bigint > 0 THEN
+        RETURN jsonb_build_object(
+            'ok', true,
+            'revision', (doc ->> '_revision')::bigint,
+            'updated_at', COALESCE(doc ->> '_updated_at', '')
+        );
+    END IF;
+
+    v_rev := nextval('public.landing_settings_rev_seq');
+    UPDATE public.platform_settings
+       SET value = (doc || jsonb_build_object(
+                          '_revision', v_rev,
+                          '_updated_at', COALESCE(NULLIF(doc ->> '_updated_at', ''),
+                                                  NULLIF(v_updated_at::text, ''),
+                                                  now()::text)
+                      ))::text,
+           updated_at = now()
+     WHERE key = 'landing_settings';
+
+    RETURN jsonb_build_object('ok', true, 'revision', v_rev,
+                               'updated_at', COALESCE(doc ->> '_updated_at', ''));
+END;
+$$;
+REVOKE ALL ON FUNCTION public.ensure_platform_settings_revision() FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.ensure_platform_settings_revision() TO authenticated;
 
 /* -------------------------------------------------------------------------
    4. Write path: single-row upsert + DB-stamped revision.

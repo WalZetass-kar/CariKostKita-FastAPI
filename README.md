@@ -23,6 +23,23 @@ memerlukan koneksi Supabase. Jangan mengisi atau commit secret ke repo.
 Untuk daftar environment yang tepat di Vercel, lihat `vercel.env.example` dan
 `docs/VERCEL_ENV.md`.
 
+## Konten Landing Page (CMS)
+
+- Durable store: tabel `platform_settings` baris `landing_settings`, diakses
+  lewat RPC `get_platform_settings()` / `set_platform_settings(jsonb)` dari
+  `supabase_landing_settings_persistence.sql`.
+- FastAPI adalah satu-satunya sumber kebenaran. `Admin-Gue/data/db.json`
+  hanya cermin dan tidak boleh menimpa nilai yang sudah dikonfirmasi
+  database.
+- Realtime push memakai kredensial `anon` yang diambil saat runtime dari
+  `GET /api/v1/public/settings/realtime`. Backend hanya melayankannya bila
+  role JWT key tersebut persis `anon`; key `service_role` tidak pernah
+  keluar dari server. Env `NEXT_PUBLIC_SUPABASE_*` tetap opsional.
+- Penyimpanan yang gagal durabel menghasilkan `503` yang terlihat di
+  dashboard, bukan "tersimpan" palsu.
+
+Detail audit dan matriks sinkronisasi: `docs/REALTIME_AUDIT_MATRIX.md`.
+
 ## Dokumen
 
 -   `PRD.md` --- kebutuhan produk.
