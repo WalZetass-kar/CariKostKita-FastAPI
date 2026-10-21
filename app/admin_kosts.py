@@ -20,6 +20,23 @@ router = APIRouter(prefix="/api/v1/admin/kosts", tags=["admin-kosts"])
 #: rejected instead of silently truncating the operation.
 MAX_BATCH_SIZE = 500
 
+#: Tables that reference ``kosts.id`` directly and must be emptied first.
+#: ``kost_images`` was missing from the original list, which made the delete
+#: of every listing that has a photo fail on a foreign key violation.
+_KOST_CHILD_TABLES = (
+    "rooms",
+    "kost_images",
+    "favorites",
+    "reviews",
+    "reports",
+    "survey_requests",
+)
+
+#: Tables that reference a chat of the kost (two levels down). Deleting the
+#: chat while its messages still exist fails on a foreign key violation, so
+#: the messages have to go first.
+_KOST_CHAT_CHILD_TABLES = ("messages",)
+
 
 class AdminKostStatusUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -282,36 +299,148 @@ def bulk_delete_admin_kosts(
         return {"deleted": True, "count": 0, "message": "Tidak ada listing kost yang ditemukan untuk dihapus."}
 
     # Clean up dependent records safely
-    child_tables = ["rooms", "favorites", "reviews", "reports", "survey_requests", "chats"]
-    for table_name in child_tables:
-        try:
-            context.database.table(table_name).delete().in_("kost_id", target_ids).execute()
-        except Exception as exc:
-            logger.debug("Child cleanup for %s returned: %s", table_name, exc)
+    deleted_ids = _delete_kost_via_rpc(context, target_ids, request.reason)
+    mode = "rpc"
+    if deleted_ids is None:
+        # RPC belum diterapkan: pakai jalur manual (hanya berhasil untuk kost
+        # tanpa relasi milik pengguna lain).
+        deleted_ids = _delete_kost_tree(context, target_ids)
+        mode = "fallback"
 
-    try:
-        context.database.table("kosts").delete().in_("id", target_ids).execute()
-    except Exception as exc:
-        logger.warning("Failed to bulk delete kosts: %s", exc)
-        raise _unavailable() from exc
+    if not deleted_ids:
+        raise HTTPException(
+            status_code=404,
+            detail="Tidak ada listing kost yang bisa dihapus.",
+        )
 
     record_activity(
         context,
         actor_id=actor_id,
         action_type="BULK_DELETE_KOSTS",
         description=(
-            f"Hapus {len(target_ids)} listing kost" + (f": {request.reason}" if request.reason else "")
+            f"Hapus {len(deleted_ids)} listing kost" + (f": {request.reason}" if request.reason else "")
         ),
         target_type="kost",
-        target_id=",".join(str(i) for i in target_ids[:20]),
+        target_id=",".join(str(i) for i in deleted_ids[:20]),
     )
 
     return {
         "deleted": True,
-        "count": len(target_ids),
-        "target_ids": target_ids,
-        "message": f"Berhasil menghapus {len(target_ids)} listing kost.",
+        "count": len(deleted_ids),
+        "target_ids": deleted_ids,
+        "requested": len(target_ids),
+        "mode": mode,
+        "message": f"Berhasil menghapus {len(deleted_ids)} listing kost.",
     }
+
+
+def _delete_kost_via_rpc(
+    context: AuthenticatedContext, target_ids: list[int], reason: str | None
+) -> list[int] | None:
+    """Delete through the ``admin_delete_kosts`` RPC (atomic, bypasses RLS).
+
+    Returns the ids that were really removed, or ``None`` when the RPC is not
+    deployed yet so the caller can fall back to the row-by-row path. The
+    fallback cannot remove rows owned by other users (messages of a chat,
+    for example), so the RPC is the only path that works for every listing.
+    """
+    try:
+        result = context.database.rpc(
+            "admin_delete_kosts",
+            {"p_kost_ids": target_ids, "p_reason": reason},
+        ).execute()
+    except Exception as exc:
+        logger.info("admin_delete_kosts RPC is not available: %s", exc)
+        return None
+    data = getattr(result, "data", None)
+    if not isinstance(data, dict):
+        return None
+    ids: list[int] = []
+    for value in data.get("ids") or []:
+        try:
+            ids.append(int(value))
+        except (TypeError, ValueError):
+            continue
+    return ids
+
+
+def _deleted_ids(result: Any) -> list[int]:
+    """Read the rows a PostgREST delete actually removed.
+
+    Without ``Prefer: return=representation`` the delete reports nothing, so
+    the API used to claim a deletion count that had not happened. The ids are
+    the real proof of what was deleted.
+    """
+    data = getattr(result, "data", None)
+    if not isinstance(data, list):
+        return []
+    ids: list[int] = []
+    for row in data:
+        if isinstance(row, dict) and row.get("id") is not None:
+            try:
+                ids.append(int(row["id"]))
+            except (TypeError, ValueError):
+                continue
+    return ids
+
+
+def _delete_kost_tree(context: AuthenticatedContext, target_ids: list[int]) -> list[int]:
+    """Delete a kost together with every dependent row.
+
+    Order matters: the messages of the kost's chats first (they reference the
+    chat), then the chat, then the direct children, then the kost itself. The
+    last step is verified, so a silent partial delete can never be reported
+    as a success.
+    """
+    # 1. Messages of the chats that belong to the kost.
+    try:
+        chat_rows = (
+            context.database.table("chats")
+            .select("id")
+            .in_("kost_id", target_ids)
+            .execute()
+            .data
+            or []
+        )
+        chat_ids = [row["id"] for row in chat_rows if "id" in row]
+    except Exception as exc:
+        logger.warning("Could not resolve the chats of the kost batch: %s", exc)
+        chat_ids = []
+
+    if chat_ids:
+        for table in _KOST_CHAT_CHILD_TABLES:
+            try:
+                context.database.table(table).delete().in_("chat_id", chat_ids).execute()
+            except Exception as exc:
+                logger.warning("Cleanup of %s failed: %s", table, exc)
+
+    # 2. The chats themselves.
+    try:
+        context.database.table("chats").delete().in_("kost_id", target_ids).execute()
+    except Exception as exc:
+        logger.warning("Cleanup of chats failed: %s", exc)
+
+    # 3. Direct children of the kost.
+    for table in _KOST_CHILD_TABLES:
+        try:
+            context.database.table(table).delete().in_("kost_id", target_ids).execute()
+        except Exception as exc:
+            logger.warning("Cleanup of %s failed: %s", table, exc)
+
+    # 4. The kost rows. This is the step that proves the deletion.
+    try:
+        result = (
+            context.database.table("kosts")
+            .delete()
+            .in_("id", target_ids)
+            .select("id")
+            .execute()
+        )
+    except Exception as exc:
+        logger.warning("Failed to delete the kost batch: %s", exc)
+        raise _unavailable() from exc
+    return _deleted_ids(result)
+
 
 
 @router.delete("/{kost_id}")
@@ -321,18 +450,14 @@ def delete_admin_kost(
 ) -> dict[str, Any]:
     """Delete a single kost listing and its dependent relations."""
     actor_id = get_app_user_id(context)
-    child_tables = ["rooms", "favorites", "reviews", "reports", "survey_requests", "chats"]
-    for table_name in child_tables:
-        try:
-            context.database.table(table_name).delete().eq("kost_id", kost_id).execute()
-        except Exception as exc:
-            logger.debug("Child cleanup for %s returned: %s", table_name, exc)
+    deleted_ids = _delete_kost_via_rpc(context, [kost_id], None)
+    mode = "rpc"
+    if deleted_ids is None:
+        deleted_ids = _delete_kost_tree(context, [kost_id])
+        mode = "fallback"
 
-    try:
-        context.database.table("kosts").delete().eq("id", kost_id).execute()
-    except Exception as exc:
-        logger.warning("Failed to delete kost %s: %s", kost_id, exc)
-        raise _unavailable() from exc
+    if not deleted_ids:
+        raise HTTPException(status_code=404, detail="Kost not found.")
 
     record_activity(
         context,
@@ -343,6 +468,12 @@ def delete_admin_kost(
         target_id=str(kost_id),
     )
 
-    return {"deleted": True, "kost_id": kost_id, "message": "Listing kost berhasil dihapus."}
+    return {
+        "deleted": True,
+        "kost_id": kost_id,
+        "count": len(deleted_ids),
+        "mode": mode,
+        "message": "Listing kost berhasil dihapus.",
+    }
 
 

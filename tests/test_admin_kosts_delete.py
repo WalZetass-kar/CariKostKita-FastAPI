@@ -30,7 +30,10 @@ class MockTable:
         self._update_payload = None
 
     def select(self, cols, count=None):
-        self._action = "select"
+        # PostgREST: a delete with `Prefer: return=representation` keeps the
+        # delete action and only adds the returned columns.
+        if self._action != "delete":
+            self._action = "select"
         self._select_cols = cols
         return self
 
@@ -129,6 +132,19 @@ class MockDatabase:
                 {"id": 1, "kost_id": 1, "rating": 5},
             ],
             "activity_logs": [],
+            "chats": [
+                {"id": 1, "kost_id": 1},
+                {"id": 2, "kost_id": 2},
+            ],
+            "messages": [
+                {"id": 1, "chat_id": 1},
+                {"id": 2, "chat_id": 1},
+                {"id": 3, "chat_id": 2},
+            ],
+            "kost_images": [
+                {"id": 1, "kost_id": 1},
+                {"id": 2, "kost_id": 2},
+            ],
         }
 
     def table(self, name: str):
@@ -167,6 +183,13 @@ def test_bulk_delete_selected_kosts():
         assert len(mock_db.state["rooms"]) == 0
         assert len(mock_db.state["favorites"]) == 0
         assert len(mock_db.state["reviews"]) == 0
+        # The chat of a deleted kost must go, and so must its messages.
+        # Deleting the chat while the messages still exist fails on a
+        # foreign key violation, which is what broke the bulk delete.
+        assert len(mock_db.state["chats"]) == 0
+        assert len(mock_db.state["messages"]) == 0
+        # kost_images references the kost directly and used to be forgotten.
+        assert len(mock_db.state["kost_images"]) == 0
 
         # Verify audit log. The row must use the production schema columns:
         # user_id / actor_name / action_type / description / target_type /
@@ -189,6 +212,31 @@ def test_bulk_delete_selected_kosts():
         assert "details" not in logs[0]
         assert "actor_id" not in logs[0]
 
+    finally:
+        app.dependency_overrides.pop(get_admin_management_context, None)
+
+
+def test_bulk_delete_reports_the_real_deleted_count():
+    """A delete that removed nothing must not report a success."""
+    client = TestClient(app)
+    mock_db = MockDatabase()
+    admin_ctx = AuthenticatedContext(
+        user={"id": "uuid-admin-101", "email": "admin@carikostkita.id"},
+        database=mock_db,
+        access_token="admin-token",
+        app_user_id=101,
+    )
+    app.dependency_overrides[get_admin_management_context] = lambda: admin_ctx
+
+    try:
+        resp = client.post(
+            "/api/v1/admin/kosts/bulk-delete",
+            json={"kost_ids": [999999], "delete_all": False},
+        )
+        assert resp.status_code == 404
+        # Nothing was deleted, so nothing was reported as deleted.
+        assert len(mock_db.state["kosts"]) == 3
+        assert mock_db.state["activity_logs"] == []
     finally:
         app.dependency_overrides.pop(get_admin_management_context, None)
 
