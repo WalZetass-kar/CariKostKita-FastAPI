@@ -233,7 +233,11 @@ def test_bulk_delete_reports_the_real_deleted_count():
             "/api/v1/admin/kosts/bulk-delete",
             json={"kost_ids": [999999], "delete_all": False},
         )
-        assert resp.status_code == 404
+        # The mock has no admin_delete_kosts RPC, so the request falls back to
+        # the manual path and cannot prove a deletion. The response must say
+        # so instead of reporting a success.
+        assert resp.status_code == 409
+        assert resp.json()["code"] == "KOST_DELETE_MIGRATION_REQUIRED"
         # Nothing was deleted, so nothing was reported as deleted.
         assert len(mock_db.state["kosts"]) == 3
         assert mock_db.state["activity_logs"] == []

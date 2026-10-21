@@ -308,9 +308,22 @@ def bulk_delete_admin_kosts(
         mode = "fallback"
 
     if not deleted_ids:
+        if mode == "fallback":
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail={
+                    "detail": (
+                        "Listing kost tidak dapat dihapus karena RLS menolak admin "
+                        "menghapus baris milik pengguna lain (pesan percakapan, "
+                        "percakapan, laporan). Jalankan migration "
+                        "20261025_admin_kost_delete.sql agar penghapusan berjalan atomik."
+                    ),
+                    "code": "KOST_DELETE_MIGRATION_REQUIRED",
+                },
+            )
         raise HTTPException(
-            status_code=404,
-            detail="Tidak ada listing kost yang bisa dihapus.",
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Kost not found.",
         )
 
     record_activity(
@@ -457,6 +470,19 @@ def delete_admin_kost(
         mode = "fallback"
 
     if not deleted_ids:
+        if mode == "fallback":
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail={
+                    "detail": (
+                        "Listing kost tidak dapat dihapus karena RLS menolak admin "
+                        "menghapus baris milik pengguna lain (pesan percakapan, "
+                        "percakapan, laporan). Jalankan migration "
+                        "20261025_admin_kost_delete.sql agar penghapusan berjalan atomik."
+                    ),
+                    "code": "KOST_DELETE_MIGRATION_REQUIRED",
+                },
+            )
         raise HTTPException(status_code=404, detail="Kost not found.")
 
     record_activity(
