@@ -402,6 +402,34 @@ audit project Storage B.
   service-role key dan mengembalikan `503 DATA_UNAVAILABLE` jika sumber data
   tidak dapat diverifikasi.
 
+### Hapus listing kost
+
+`DELETE /api/v1/admin/kosts/{kost_id}` dan
+`POST /api/v1/admin/kosts/bulk-delete` menghapus listing beserta seluruh
+baris turunannya (pesan percakapan, percakapan, kamar, foto, favorit,
+ulasan, laporan, survei).
+
+Butuh role `admin`/`super_admin`. `bulk-delete` menerima `kost_ids`,
+`delete_all` (wajib `confirm: true`) dan `reason`; maksimum 500 listing per
+permintaan. Respons berisi `count` — jumlah yang **benar-benar** terhapus,
+bukan jumlah yang diminta.
+
+Penghapusan memakai RPC `admin_delete_kosts(bigint[], text)`
+(`SECURITY DEFINER`), karena RLS menolak admin menghapus baris milik
+pengguna lain (pesan percakapan, percakapan, laporan). Tanpa migration itu
+API mengembalikan `409 KOST_DELETE_MIGRATION_REQUIRED`.
+
+**Tindakan operator** (Supabase Dashboard → SQL Editor, Project A):
+
+1. Jalankan `supabase_admin_kost_delete.sql` (idem: `CREATE OR REPLACE`).
+   File yang sama juga tersedia sebagai bagian
+   `20261025_admin_kost_delete.sql` di `supabase_all_migrations_fastapi.sql`.
+2. Verifikasi:
+   `SELECT to_regprocedure('public.admin_delete_kosts(bigint[], text)') IS NOT NULL;`
+   → `true`.
+3. Uji dari Dashboard Admin: hapus satu listing → `count` > 0 dan
+   `mode: "rpc"`.
+
 ## Activity logs
 
 - `POST /api/v1/me/activity-logs` — mencatat aktivitas milik pengguna aktif.
