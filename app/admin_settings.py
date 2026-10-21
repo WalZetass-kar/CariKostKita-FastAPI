@@ -291,11 +291,15 @@ def _bump_settings_revision(
     ``_in_memory_settings`` so public readers never observe a revision that
     points at stale content.
     """
-    revision_durable = isinstance(base_revision, int) and base_revision >= 0
+    revision_durable = isinstance(base_revision, int) and base_revision > 0
     if revision_durable:
         revision = int(base_revision)
         _in_memory_settings["_revision"] = revision
     else:
+        # Either the store did not mint a revision or the stored document
+        # predates the revision stamp (revision 0). Keep the known revision
+        # instead of inventing a local counter, and report it as not durable
+        # so the dashboard can tell the operator to re-apply the migration.
         revision = int(_in_memory_settings.get("_revision") or 0)
     updated_at = base_updated_at or _in_memory_settings.get("_updated_at") or _now_iso()
     _in_memory_settings["_updated_at"] = updated_at
