@@ -19,7 +19,8 @@ router = APIRouter(prefix="/api/v1/kost", tags=["kost"])
 PUBLIC_KOST_COLUMNS = (
     "id,owner_id,name,address,description,no_whatsapp,latitude,longitude,status,"
     "verification_status,province,city,district,village,total_kamar,kamar_tersedia,"
-    "thumbnail_url,image_urls,facilities,gender_type,created_at,updated_at,rating_avg,rating_count"
+    "thumbnail_url,image_urls,facilities,gender_type,created_at,updated_at,rating_avg,rating_count,"
+    "price_min,price_max"
 )
 
 
@@ -48,23 +49,74 @@ def _enrich_kost(row: dict[str, Any]) -> dict[str, Any]:
     if "facilities" in row and "fasilitas" not in enriched:
         enriched["fasilitas"] = row["facilities"]
 
-    # Compute starting price from embedded rooms if available
-    rooms_data = row.get("rooms")
-    if isinstance(rooms_data, list) and rooms_data:
-        valid_prices = [
-            float(rm["price"])
-            for rm in rooms_data
-            if isinstance(rm, dict) and rm.get("price") is not None
+    # Compute starting and range prices
+    p_min = row.get("price_min")
+    p_max = row.get("price_max")
+    if p_min is not None and float(p_min) > 0:
+        min_f = float(p_min)
+        max_f = float(p_max) if p_max is not None and float(p_max) > 0 else min_f
+        enriched["price"] = min_f
+        enriched["harga"] = min_f
+        enriched["price_min"] = min_f
+        enriched["price_max"] = max_f
+    else:
+        rooms_data = row.get("rooms")
+        if isinstance(rooms_data, list) and rooms_data:
+            valid_prices = [
+                float(rm["price"])
+                for rm in rooms_data
+                if isinstance(rm, dict) and rm.get("price") is not None and float(rm["price"]) > 0
+            ]
+            if valid_prices:
+                min_f = min(valid_prices)
+                max_f = max(valid_prices)
+                enriched["price"] = min_f
+                enriched["harga"] = min_f
+                enriched["price_min"] = min_f
+                enriched["price_max"] = max_f
+        elif "price" in row and row["price"] is not None and float(row["price"]) > 0:
+            val = float(row["price"])
+            enriched["harga"] = val
+            enriched["price"] = val
+            enriched["price_min"] = val
+            enriched["price_max"] = val
+        elif "harga" in row and row["harga"] is not None and float(row["harga"]) > 0:
+            val = float(row["harga"])
+            enriched["price"] = val
+            enriched["harga"] = val
+            enriched["price_min"] = val
+            enriched["price_max"] = val
+        elif "price_min" in row:
+            enriched["price_min"] = float(p_min or 0)
+            enriched["price_max"] = float(p_max or 0)
+
+    # Extract up to 3 prominent top facilities
+    raw_fac = row.get("facilities") or row.get("fasilitas")
+    fac_names: list[str] = []
+    if isinstance(raw_fac, list):
+        for item in raw_fac:
+            if isinstance(item, str) and item.strip():
+                fac_names.append(item.strip())
+            elif isinstance(item, dict):
+                n = item.get("name") or item.get("nama_fasilitas")
+                if n and str(n).strip():
+                    fac_names.append(str(n).strip())
+    elif isinstance(raw_fac, str) and raw_fac.strip():
+        fac_names = [x.strip() for x in raw_fac.split(",") if x.strip()]
+
+    if fac_names:
+        priority_order = [
+            "kamar mandi dalam", "ac", "wifi", "air panas", "kasur", "lemari",
+            "kloset duduk", "parkir mobil", "parkir motor", "dapur"
         ]
-        if valid_prices:
-            enriched["price"] = min(valid_prices)
-            enriched["harga"] = min(valid_prices)
-    elif "price" in row and row["price"] is not None:
-        enriched["harga"] = row["price"]
-    elif "harga" in row and row["harga"] is not None:
-        enriched["price"] = row["harga"]
+        sorted_facs = sorted(
+            fac_names,
+            key=lambda fn: next((i for i, p in enumerate(priority_order) if p in fn.lower()), 999)
+        )
+        enriched["top_facilities"] = sorted_facs[:3]
 
     return enriched
+
 
 
 def _public_query() -> Any:

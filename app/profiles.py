@@ -63,7 +63,15 @@ def read_my_profile(
 ) -> dict[str, Any]:
     """Read only the caller's profile; Supabase RLS remains active."""
 
-    app_user_id = get_app_user_id(context)
+    try:
+        app_user_id = get_app_user_id(context)
+    except HTTPException as exc:
+        if exc.status_code == status.HTTP_409_CONFLICT:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail={"detail": "Profile not found.", "code": "PROFILE_NOT_FOUND"},
+            ) from exc
+        raise
     try:
         rows = (
             context.database.table("users")

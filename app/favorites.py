@@ -37,6 +37,38 @@ def list_favorites(
             .data
             or []
         )
+        if rows:
+            kost_ids = sorted({str(r["kost_id"]) for r in rows if r.get("kost_id") is not None})
+            if kost_ids:
+                kost_rows = (
+                    context.database.table("kosts")
+                    .select(
+                        "id,name,address,description,no_whatsapp,latitude,longitude,status,"
+                        "verification_status,province,city,district,village,total_kamar,kamar_tersedia,"
+                        "thumbnail_url,image_urls,facilities,gender_type,created_at,rating_avg,rating_count,"
+                        "rooms(price,room_type,status)"
+                    )
+                    .in_("id", kost_ids)
+                    .execute()
+                    .data
+                    or []
+                )
+                from app.kosts import _enrich_kost
+                kost_by_id = {str(k["id"]): _enrich_kost(k) for k in kost_rows}
+                for r in rows:
+                    kid = str(r.get("kost_id"))
+                    k_data = kost_by_id.get(kid)
+                    if k_data:
+                        r["kost"] = k_data
+                        r["nama_kost"] = k_data.get("nama_kost")
+                        r["alamat"] = k_data.get("alamat")
+                        r["harga"] = k_data.get("harga")
+                        r["thumbnail_url"] = k_data.get("thumbnail_url")
+                        r["tipe_kost"] = k_data.get("tipe_kost")
+                        r["kamar_tersedia"] = k_data.get("kamar_tersedia")
+                        r["status"] = k_data.get("status")
+                        r["verification_status"] = k_data.get("verification_status")
+                        r["top_facilities"] = k_data.get("top_facilities", [])
     except Exception as exc:
         raise _database_unavailable() from exc
     return {"data": rows}

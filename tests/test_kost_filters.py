@@ -98,3 +98,14 @@ def test_public_kost_price_and_facilities_filtering(monkeypatch):
     res = client.get("/api/v1/kost?q=Bukit")
     assert res.status_code == 200
     assert any(call[0] == "or_" for call in mock_q.calls)
+
+    # 6. Test top_facilities extraction and prioritization
+    res = client.get("/api/v1/kost?harga_min=500000&harga_max=1000000")
+    assert res.status_code == 200
+    item = res.json()["data"][0]
+    assert "top_facilities" in item
+    assert len(item["top_facilities"]) <= 3
+    # "Kamar Mandi Dalam" has priority over "AC", "WiFi"
+    assert "Kamar Mandi Dalam" in item["top_facilities"]
+    assert "AC" in item["top_facilities"]
+
