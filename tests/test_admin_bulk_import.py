@@ -131,14 +131,17 @@ class MockTable:
 
     def insert(self, payload):
         if isinstance(payload, list):
+            # PostgREST mengembalikan seluruh baris yang disisipkan.
+            inserted = []
             for item in payload:
                 item_copy = dict(item)
                 item_copy["id"] = len(self.state.setdefault(self.name, [])) + 1
                 self.state[self.name].append(item_copy)
-        else:
-            item_copy = dict(payload)
-            item_copy["id"] = len(self.state.setdefault(self.name, [])) + 1
-            self.state[self.name].append(item_copy)
+                inserted.append(item_copy)
+            return MockQueryResult(data=inserted)
+        item_copy = dict(payload)
+        item_copy["id"] = len(self.state.setdefault(self.name, [])) + 1
+        self.state[self.name].append(item_copy)
         return MockQueryResult(data=[item_copy])
 
     def update(self, payload):

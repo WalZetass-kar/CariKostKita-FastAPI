@@ -42,7 +42,10 @@ router = APIRouter(prefix="/api/v1/admin/kosts/import", tags=["admin-bulk-import
 
 # Maximum upload limits
 MAX_FILE_BYTES = 10 * 1024 * 1024  # 10 MB
-MAX_IMPORT_ROWS = 500  # max 500 records per batch
+MAX_IMPORT_ROWS = 1000  # max 1000 records per file
+# Jumlah baris per permintaan insert. PostgREST menerima array dalam satu
+# POST, sehingga 1000 baris cukup beberapa permintaan, bukan 1000.
+MAX_INSERT_BATCH = 200
 
 PEKANBARU_KECAMATAN = [
     "Bukit Raya",
@@ -1075,6 +1078,33 @@ def commit_bulk_import(
     except Exception:
         pass
 
+    # Daftar kost existing diambil sekali supaya deteksi duplikat tidak
+    # costing satu permintaan per baris.
+    existing_ids: dict[str, int] = {}
+    try:
+        existing_rows = (
+            context.database.table("kosts")
+            .select("id,name,address")
+            .execute()
+            .data
+            or []
+        )
+        for existing in existing_rows:
+            key = "{}::{}".format(
+                (existing.get("name") or "").strip().lower(),
+                (existing.get("address") or "").strip().lower(),
+            )
+            if key.strip("::"):
+                existing_ids.setdefault(key, existing.get("id"))
+    except Exception as exc:
+        logger.warning("Could not fetch existing kosts for duplicate handling: %s", exc)
+
+    # Baris dikelompokkan lebih dulu: yang disisipkan, yang diperbarui, dan
+    # yang dilewati. Penyisipan dijalankan per batch, bukan per baris.
+    pending_inserts: list[dict[str, Any]] = []
+    insert_meta: list[dict[str, Any]] = []
+    pending_updates: list[tuple[int, dict[str, Any], dict[str, Any]]] = []
+
     for row in batch_rows:
         if row.get("validation_status") == "invalid":
             skipped_count += 1
@@ -1139,62 +1169,31 @@ def commit_bulk_import(
 
         try:
             if is_dup and duplicate_action == "update":
-                # Find existing kost ID by name and address
-                existing = (
-                    context.database.table("kosts")
-                    .select("id")
-                    .ilike("name", row.get("nama_kost"))
-                    .ilike("address", row.get("alamat"))
-                    .limit(1)
-                    .execute()
-                    .data
-                    or []
+                # ID kost existing diambil dari peta satu query di atas,
+                # bukan satu permintaan ilike per baris.
+                lookup_key = "{}::{}".format(
+                    (row.get("nama_kost") or "").strip().lower(),
+                    (row.get("alamat") or "").strip().lower(),
                 )
-                if existing:
-                    kost_id = existing[0]["id"]
-                    context.database.table("kosts").update(kost_payload).eq("id", kost_id).execute()
-                    updated_count += 1
-                    execution_results.append({
+                kost_id = existing_ids.get(lookup_key)
+                if kost_id is not None:
+                    pending_updates.append((int(kost_id), kost_payload, {
                         "row_num": row.get("_row_num"),
-                        "kost_id": kost_id,
                         "name": row.get("nama_kost"),
-                        "status": "UPDATED",
-                        "message": f"Data berhasil diperbarui ({len(img_urls)} foto terpasang)." if img_urls else "Data berhasil diperbarui.",
-                        "has_photo": bool(thumb),
-                        "photo_count": len(img_urls),
-                    })
+                        "img_urls": img_urls,
+                        "thumb": thumb,
+                    }))
                     continue
 
-            # Insert new record
-            res = context.database.table("kosts").insert(kost_payload).execute()
-            created_data = res.data or []
-            new_id = created_data[0].get("id") if created_data else None
-
-            # Create default room record if price exists
-            price = row.get("harga_bulanan") or 0
-            if new_id and price > 0:
-                try:
-                    room_payload = {
-                        "kost_id": new_id,
-                        "name": "Kamar Standar",
-                        "room_type": row.get("tipe_kost") or "CAMPUR",
-                        "price": price,
-                        "status": "TERSEDIA",
-                    }
-                    context.database.table("rooms").insert(room_payload).execute()
-                except Exception as room_exc:
-                    logger.warning(f"Failed to create room entry for kost {new_id}: {room_exc}")
-
-            inserted_count += 1
-            photo_info = f" ({len(img_urls)} foto terpasang)" if img_urls else " (Foto belum diunggah)"
-            execution_results.append({
+            # Insert new record (dikumpulkan, dieksekusi per batch)
+            pending_inserts.append(kost_payload)
+            insert_meta.append({
                 "row_num": row.get("_row_num"),
-                "kost_id": new_id,
                 "name": row.get("nama_kost"),
-                "status": "CREATED",
-                "message": f"Data kost berhasil disimpan{photo_info}.",
-                "has_photo": bool(thumb),
-                "photo_count": len(img_urls),
+                "img_urls": img_urls,
+                "thumb": thumb,
+                "price": row.get("harga_bulanan") or 0,
+                "tipe_kost": row.get("tipe_kost") or "CAMPUR",
             })
         except Exception as exc:
             failed_count += 1
@@ -1207,6 +1206,133 @@ def commit_bulk_import(
                 "has_photo": False,
                 "photo_count": 0,
             })
+
+    # ---------------------------------------------------------------
+    # Eksekusi batch: kost disisipkan per batch, lalu kamar per batch.
+    # ---------------------------------------------------------------
+    def _chunks(items: list[Any], size: int) -> list[list[Any]]:
+        return [items[i:i + size] for i in range(0, len(items), size)]
+
+    # Hasil insert disimpan per indeks baris, sehingga meta tiap baris
+    # selalu cocok dengan barisnya.
+    insert_results: list[dict[str, Any] | None] = [None] * len(pending_inserts)
+
+    for chunk_index, chunk in enumerate(_chunks(pending_inserts, MAX_INSERT_BATCH)):
+        offset = chunk_index * MAX_INSERT_BATCH
+        try:
+            res = context.database.table("kosts").insert(chunk).execute()
+            created = res.data or []
+            if len(created) != len(chunk):
+                raise RuntimeError("PostgREST mengembalikan jumlah baris yang tidak sesuai")
+            for position, created_row in enumerate(created):
+                insert_results[offset + position] = created_row
+        except Exception as batch_exc:
+            # Satu baris bermasalah tidak boleh menggagalkan seluruh batch.
+            logger.warning("Bulk insert batch failed, retrying per row: %s", batch_exc)
+            for position, payload in enumerate(chunk):
+                try:
+                    res = context.database.table("kosts").insert(payload).execute()
+                    created = res.data or []
+                    if created:
+                        insert_results[offset + position] = created[0]
+                    else:
+                        raise RuntimeError("ID kost baru tidak dikembalikan")
+                except Exception as row_exc:
+                    meta = insert_meta[offset + position]
+                    failed_count += 1
+                    logger.error(
+                        "Bulk import insert error on row %s: %s", meta.get("row_num"), row_exc
+                    )
+                    execution_results.append({
+                        "row_num": meta.get("row_num"),
+                        "name": meta.get("name"),
+                        "status": "FAILED",
+                        "message": "Gagal menyimpan ke database: " + str(row_exc),
+                        "has_photo": False,
+                        "photo_count": 0,
+                    })
+
+    for position, created_row in enumerate(insert_results):
+        if created_row is None:
+            continue
+        new_id = created_row.get("id")
+        meta = insert_meta[position]
+        inserted_count += 1
+        img_urls = meta.get("img_urls") or []
+        photo_info = (
+            " (" + str(len(img_urls)) + " foto terpasang)"
+            if img_urls
+            else " (Foto belum diunggah)"
+        )
+        execution_results.append({
+            "row_num": meta.get("row_num"),
+            "kost_id": new_id,
+            "name": meta.get("name"),
+            "status": "CREATED",
+            "message": "Data kost berhasil disimpan" + photo_info + ".",
+            "has_photo": bool(meta.get("thumb")),
+            "photo_count": len(img_urls),
+        })
+
+    # Kamar standar untuk setiap kost baru, disisipkan per batch.
+    room_payloads: list[dict[str, Any]] = []
+    for position, created_row in enumerate(insert_results):
+        if not created_row:
+            continue
+        meta = insert_meta[position]
+        price = meta.get("price") or 0
+        new_id = created_row.get("id")
+        if not new_id or price <= 0:
+            continue
+        room_payloads.append({
+            "kost_id": new_id,
+            "name": "Kamar Standar",
+            "room_type": meta.get("tipe_kost") or "CAMPUR",
+            "price": price,
+            "status": "TERSEDIA",
+        })
+    for chunk in _chunks(room_payloads, MAX_INSERT_BATCH):
+        try:
+            context.database.table("rooms").insert(chunk).execute()
+        except Exception as room_exc:
+            logger.warning("Failed to create room entries in batch: %s", room_exc)
+            for room_payload in chunk:
+                try:
+                    context.database.table("rooms").insert(room_payload).execute()
+                except Exception as one_exc:
+                    logger.warning("Failed to create room entry: %s", one_exc)
+
+    # Perbarui duplikat (satu permintaan per baris karena payload berbeda).
+    for kost_id, kost_payload, meta in pending_updates:
+        try:
+            context.database.table("kosts").update(kost_payload).eq("id", kost_id).execute()
+            updated_count += 1
+            img_urls = meta.get("img_urls") or []
+            execution_results.append({
+                "row_num": meta.get("row_num"),
+                "kost_id": kost_id,
+                "name": meta.get("name"),
+                "status": "UPDATED",
+                "message": (
+                    "Data berhasil diperbarui (" + str(len(img_urls)) + " foto terpasang)."
+                    if img_urls
+                    else "Data berhasil diperbarui."
+                ),
+                "has_photo": bool(meta.get("thumb")),
+                "photo_count": len(img_urls),
+            })
+        except Exception as exc:
+            failed_count += 1
+            logger.error("Bulk import update error on kost %s: %s", kost_id, exc)
+            execution_results.append({
+                "row_num": meta.get("row_num"),
+                "name": meta.get("name"),
+                "status": "FAILED",
+                "message": "Gagal memperbarui data: " + str(exc),
+                "has_photo": False,
+                "photo_count": 0,
+            })
+
 
     # Record in activity_logs
     photos_committed = sum(
