@@ -460,3 +460,53 @@ endpoint wajib memeriksa role admin dan mencatat aksi sensitif.
 
 Jangan mengembalikan stack trace, SQL, host, password, token, atau
 detail internal.
+
+## Kontrak API publik
+
+`GET /api/v1/contract` (publik, tanpa auth) melaporkan kontrak yang sedang
+terdeploy:
+
+```json
+{
+  "success": true,
+  "data": {
+    "contract": "carikostkita.public",
+    "version": 1,
+    "label": "carikostkita.public v1",
+    "api_version": "0.3.0",
+    "app_url": "https://carikostkitafastapi.vercel.app",
+    "public_endpoints": [{ "method": "GET", "path": "/health" }],
+    "public_endpoint_count": 12,
+    "changelog": [{ "version": "1", "summary": "..." }]
+  }
+}
+```
+
+Setiap respons API juga membawa header:
+
+- `X-Contract-Version` — versi kontrak yang terdeploy;
+- `X-Contract-Name` — nama kontrak.
+
+Dashboard Admin menampilkan badge **Kontrak v\<versi\>** di header (desktop dan
+mobile). Membukanya menampilkan versi kontrak, versi API, jumlah endpoint
+publik, daftar endpoint, dan riwayat perubahan, serta tombol **Periksa
+Kontrak** yang membandingkan versi backend dengan versi yang diharapkan
+dashboard (`EXPECTED_CONTRACT_VERSION` di `Admin-Gue/components/ContractBadge.jsx`).
+
+### Aturan menaikkan versi kontrak
+
+Naikkan `CONTRACT_VERSION` di `app/contract.py` **satu kali** untuk setiap:
+
+1. endpoint publik ditambah atau dihapus;
+2. nama field pada response berubah, dihapus, atau maknanya berubah;
+3. status code / error code yang diandalkan klien berubah.
+
+Mengubah kontrak juga berarti:
+
+- tambahkan entri di `CONTRACT_CHANGELOG`;
+- catat perubahannya di dokumen ini;
+- naikkan `EXPECTED_CONTRACT_VERSION` di `Admin-Gue/components/ContractBadge.jsx`
+  supaya dashboard memeriksa deployment yang benar.
+
+Versi API (`API_VERSION`) naik untuk perubahan internal yang tidak menyentuh
+kontrak publik.

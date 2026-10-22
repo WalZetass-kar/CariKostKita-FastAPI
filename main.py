@@ -37,6 +37,8 @@ from app.admin_settings import (
 from app.storage import router as storage_router
 from app.chats import router as chats_router
 from app.config import get_settings
+from app.contract import API_VERSION, CONTRACT_NAME, CONTRACT_VERSION
+from app.contract import router as contract_router
 from app.favorites import router as favorites_router
 from app.kosts import router as kost_router
 from app.portal import PORTAL_HTML
@@ -57,7 +59,7 @@ logger = logging.getLogger("carikostkita_api")
 
 app = FastAPI(
     title="CariKostKita API",
-    version="0.3.0",
+    version=API_VERSION,
     description=(
         "FastAPI backend CariKostKita. Menyediakan Supabase Auth adapter, "
         "konfigurasi publik landing, katalog kost, favorit, dan validasi access token. "
@@ -86,6 +88,7 @@ app = FastAPI(
         {"name": "owner-stats", "description": "Agregat favorit listing pemilik; owner diturunkan dari identity bridge, bukan parameter klien."},
         {"name": "notifications", "description": "Ringkasan notifikasi pesan yang dibatasi ke peserta melalui JWT dan RLS."},
         {"name": "admin-owner-verifications", "description": "Antrean dan moderasi permohonan pemilik dengan role admin tepercaya dan RLS."},
+        {"name": "contract", "description": "Kontrak API publik: versi kontrak, versi API, dan daftar endpoint publik."},
     ],
     docs_url="/docs",
     redoc_url="/redoc",
@@ -123,6 +126,7 @@ app.include_router(admin_owner_verifications_router)
 app.include_router(owner_kosts_router)
 app.include_router(owner_stats_router)
 app.include_router(unread_messages_router)
+app.include_router(contract_router)
 
 
 def error_response(status_code: int, detail: str, code: str) -> JSONResponse:
@@ -155,14 +159,21 @@ async def unhandled_exception_handler(_request: Request, _exc: Exception) -> JSO
 
 @app.middleware("http")
 async def public_landing_cors(request: Request, call_next: Any) -> Response:
-    """Allow browser reads of public config without opening authenticated APIs to CORS."""
+    """Allow browser reads of public config without opening authenticated APIs to CORS.
+
+    Every response also carries the contract version, so any client can check
+    which contract it is talking to without an extra request.
+    """
     path = request.url.path
     is_public = (
         path in {"/settings", "/latest-release", "/health"}
         or path.startswith("/api/v1/public")
     )
     if not is_public:
-        return await call_next(request)
+        response = await call_next(request)
+        response.headers["X-Contract-Version"] = str(CONTRACT_VERSION)
+        response.headers["X-Contract-Name"] = CONTRACT_NAME
+        return response
 
     if request.method == "OPTIONS":
         response = Response(status_code=204)
@@ -172,6 +183,8 @@ async def public_landing_cors(request: Request, call_next: Any) -> Response:
     response.headers["Access-Control-Allow-Methods"] = "GET, POST, OPTIONS"
     response.headers["Access-Control-Allow-Headers"] = "Accept, Content-Type, Authorization"
     response.headers["Access-Control-Max-Age"] = "600"
+    response.headers["X-Contract-Version"] = str(CONTRACT_VERSION)
+    response.headers["X-Contract-Name"] = CONTRACT_NAME
     return response
 
 
