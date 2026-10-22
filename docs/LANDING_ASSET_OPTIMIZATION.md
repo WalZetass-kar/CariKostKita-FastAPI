@@ -91,6 +91,38 @@ Safari 14+/Chrome 32+/Firefox 65+ — jadi **tidak ada browser yang bisa
 merender halaman ini tetapi gagal memuat WebP**. Menyimpan PNG sebagai
 fallback hanya menambah 6,2 MB tanpa manfaat nyata.
 
+## Aset gambar dalam mockup
+
+Foto stok yang dipakai di dalam mockup hero tidak konsisten: satu **ruang
+tamu mewah** (bukan kamar kost), satu **kursi kuning** yang clash dengan
+palet, dan satu foto dengan **dinding kosong** besar di sisi kanan.
+Rasio gambarnya juga tidak pas untuk banner kartu, sehingga subjeknya
+terpotong.
+
+Semuanya diganti **ilustrasi kamar kost datar** yang digambar sendiri
+(`Landing Page/scripts/render_room_photos.py`):
+
+- enam kamar, satu untuk tiap kartu di keempat kategori, jadi tidak ada
+  foto yang sama muncul dua kali;
+- rasio gambarnya persis 1920×740 (2,59:1) — sama dengan banner kartu
+  960×370, jadi tidak ada yang terpotong;
+- warna solid sesuai palet Landing Page, tanpa gradien, sesuai brief
+  desain; gaya datar supaya serasi dengan UI mockup yang juga datar;
+- lencana "KOST PUTRI" / "KOST PUTRA" memakai warna yang selaras dengan
+  kamar di bawahnya.
+
+Lencana rating (mis. "4.9 (48)") diberi garis tepi karena lencana putih
+hilang saat fotonya berlatar terang.
+
+### Perbaikan mockup langkah instalasi
+
+| Masalah | Perbaikan |
+| --- | --- |
+| Langkah 2 **hitam total** | Scrim gelap ditulis dengan `draw.rectangle` pada kanvas RGBA, yang **menimpa** piksel (alpha jadi 85) alih-alih mencampur. Scrim kini memakai `Image.alpha_composite`, dan latar dibuat berupa halaman unduhan di browser. |
+| Nav bar aplikasi muncul di layar sistem | Langkah 1–4 adalah layar browser/sistem, aplikasi belum terbuka. Nav bar aplikasi dihapus dari keempatnya. |
+| Kilau kaca memotong progress bar & tombol jadi dua warna | Mask sheen di-hard-clip sehingga batasnya garis tajam. Mask kini di-blur (GaussianBlur 26) supaya transisi seperti pantulan kaca yang wajar. |
+| Sisa sudut address bar tampak sebagai garis samar di kiri atas | Address bar dimulai dari luar kanvas sehingga tepi kirinya terpotong mask layar, seperti address bar browser sungguhan. |
+
 ## Verifikasi
 
 ```bash
