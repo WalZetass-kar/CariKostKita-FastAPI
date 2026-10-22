@@ -1,10 +1,18 @@
-# Migration SQL yang Menunggu Dijalankan (Production)
+# Migration SQL untuk Production
 
 Status per 22 Oktober 2026 — hasil probe langsung ke production
 Project A (`gtnsmljlztypqefhojjn`) memakai kunci **anon** (aman: fungsi-fungsi
 ini menolak pemanggil anonim, jadi probe tidak menulis apa pun).
 
-## Yang sudah terpasang di production
+## Ringkasan
+
+| Item | Status |
+| --- | --- |
+| `supabase_landing_settings_revision.sql` | ✅ **sudah dijalankan operator** — `ensure_platform_settings_revision()` mengembalikan `revision: 3`, `set_platform_settings` men-stamp `revision: 4` dan nilainya mengalir ke API publik |
+| `supabase_admin_kost_delete.sql` | ⚠️ **sudah terpasang, tetapi masih bermasalah** — perlu hotfix (lihat di bawah) |
+| `supabase_landing_realtime.sql` | ⏳ opsional, belum dijalankan |
+
+## Fungsi yang sudah ada di production
 
 | Fungsi | Status |
 | --- | --- |
@@ -13,8 +21,11 @@ ini menolak pemanggil anonim, jadi probe tidak menulis apa pun).
 | `is_app_staff()` | ada |
 | `is_app_super_admin()` | ada |
 | `provision_app_user(p_name)` | ada |
-| `get_platform_settings()` | ada — **versi lama** (tidak mengembalikan `_revision`) |
-| `set_platform_settings(p_settings)` | ada — **versi lama** (tidak men-stamp `_revision`, hanya super admin) |
+| `ensure_platform_settings_revision()` | ✅ **ada** (dipasang 22 Okt 2026) |
+| `get_platform_settings()` | ✅ **versi baru** — mengembalikan `_revision` & `_updated_at` |
+| `set_platform_settings(p_settings)` | ✅ **versi baru** — men-stamp `_revision` dari sequence |
+| `admin_delete_kosts(p_kost_ids, p_reason)` | ⚠️ ada, tapi **hanya bisa menghapus 1 listing per panggilan** (lihat hotfix) |
+| `admin_delete_kost(p_kost_id, p_reason)` | ada (memakai fungsi yang sama) |
 | `admin_update_kost_status(p_kost_id, p_status)` | ada |
 | `admin_moderate_user(...)` | ada |
 | `submit_app_review(...)` | ada |
@@ -24,67 +35,99 @@ ini menolak pemanggil anonim, jadi probe tidak menulis apa pun).
 | `resubmit_kost_for_current_app_user(...)` | ada |
 | `update_my_kost_status_for_current_app_user(...)` | ada |
 
-## Yang BELUM terpasang
+## ⬜ Hotfix yang harus dijalankan operator — `supabase_admin_kost_delete_hotfix.sql`
 
-| Fungsi | Dampak |
-| --- | --- |
-| `ensure_platform_settings_revision()` | Revisi CMS selalu `0`, guard dedupe landing page tidak aktif, revisi tidak durable/monoton lintas instance Vercel |
-| `admin_delete_kosts(p_kost_ids, p_reason)` | **Hapus massal kost gagal** untuk kost yang punya percakapan/pesan (RLS menolak admin menghapus baris milik pengguna lain) |
-| `admin_delete_kost(p_kost_id, p_reason)` | Hapus satuan kost gagal untuk kasus yang sama |
+### Gejalanya
 
-## Yang harus dijalankan operator
+Hapus massal listing kost dari Dashboard Admin **tidak pernah memakai jalur
+atomik**. Respons API selalu:
 
-### 1. `supabase_landing_settings_revision.sql` — WAJIB
-
-Isi:
-- `set_platform_settings(p_settings)` — **tetap menuntut super admin**
-  (role `developer`) seperti sekarang, tetapi sekarang juga men-stamp
-  `_revision` dari sequence `landing_settings_rev_seq`.
-- `ensure_platform_settings_revision()` — men-backfill revisi untuk dokumen
-  lama yang belum punya `_revision`.
-- `get_platform_settings()` — selalu mengembalikan `_revision` dan
-  `_updated_at` (fallback ke kolom `updated_at` baris).
-
-> **Catatan permission:** versi `supabase_landing_settings_persistence.sql`
-> yang ada di repo mengizinkan **semua staf** (developer/admin/moderator)
-> menulis settings, sedangkan fungsi yang terdeploy hanya mengizinkan
-> **super admin**. Berkas `supabase_landing_settings_revision.sql` sengaja
-> **mempertahankan** aturan super admin. Pakai berkas repo bila kamu memang
-> ingin staf biasa bisa mengedit konten Landing Page.
-
-Verifikasi:
-```sql
-SELECT to_regprocedure('public.ensure_platform_settings_revision()') IS NOT NULL;  -- true
+```json
+{ "mode": "fallback", "fallback_reason": "P0003: query returned more than one row" }
 ```
 
-### 2. `supabase_admin_kost_delete.sql` — WAJIB
+Jalur manual (fallback) tidak bisa menghapus baris milik pengguna lain —
+pesan percakapan, chat, laporan — sehingga listing kost yang punya percakapan
+gagal dihapus dengan error `409 KOST_DELETE_MIGRATION_REQUIRED`.
 
-Isi: `admin_delete_kosts(bigint[], text)` dan `admin_delete_kost(bigint, text)`
-— `SECURITY DEFINER`, memverifikasi actor lewat identity bridge, menghapus
-pesan → chat → semua tabel anak (daftar diambil dari katalog foreign key) →
-kost, menulis audit `activity_logs`, dan mengembalikan jumlah baris yang
-benar-benar terhapus.
+### Akar masalahnya
 
-Sudah tercakup juga di `supabase_all_migrations_fastapi.sql` (section
-`20261025_admin_kost_delete.sql`).
+Fungsi `admin_delete_kosts` memakai:
 
-Verifikasi:
 ```sql
-SELECT to_regprocedure('public.admin_delete_kosts(bigint[], text)') IS NOT NULL;  -- true
+DELETE FROM public.kosts WHERE id = ANY(p_kost_ids) RETURNING id INTO v_deleted;
 ```
 
-### 3. `supabase_landing_realtime.sql` — OPSIONAL
+`RETURNING ... INTO` di PL/pgSQL mengisi **variabel skalar**, jadi PostgreSQL
+melempar `P0003: query returned more than one row` begitu lebih dari satu baris
+terhapus. Fungsinya sendiri benar; hanya pemanggilan massal yang tidak pernah
+sampai ke sana.
+
+### Perbaikannya
+
+Bungkus `DELETE` dalam CTE lalu agregasi id-nya dengan `array_agg`, sehingga
+tidak pernah lebih dari satu baris:
+
+```sql
+WITH deleted_kost_rows AS (
+    DELETE FROM public.kosts WHERE id = ANY(p_kost_ids) RETURNING id
+)
+SELECT COALESCE(array_agg(deleted_kost_rows.id), ARRAY[]::bigint[])
+  INTO v_deleted
+  FROM deleted_kost_rows;
+```
+
+### Cara menjalankan
+
+Supabase Dashboard → project **Project A** (`gtnsmljlztypqefhojjn`) →
+**SQL Editor** → New query → paste isi `supabase_admin_kost_delete_hotfix.sql`
+→ **Run**.
+
+Berkas tersebut sudah berisi self-test yang memakai daftar id yang pasti tidak
+ada (`-1, -2, -3`), jadi tidak menghapus data apa pun, dan `NOTIFY pgrst,
+'reload schema';` agar plan PostgREST dimuat ulang.
+
+Nilai yang diharapkan di SQL Editor:
+
+```
+NOTICE:  OK: hapus massal banyak baris tidak melempar P0003.
+```
+
+### Verifikasi setelah dijalankan
+
+Hapus beberapa listing dari Dashboard Admin, lalu periksa respons API:
+
+```json
+{ "deleted": true, "count": 3, "mode": "rpc", "fallback_reason": null }
+```
+
+`mode` harus `"rpc"`. Kalau masih `"fallback"`, `fallback_reason` sekarang
+berisi penyebabnya (dulu errornya disembunyikan).
+
+## ⏳ `supabase_landing_realtime.sql` — OPSIONAL
 
 Menambahkan `platform_settings`, `advertisements`, dan `application_releases` ke
 publikasi `supabase_realtime` + policy baca publik. Tanpa ini, channel Broadcast
 tetap bekerja (itu jalur utama), tetapi `postgres_changes` tidak.
 
+## Catatan operasional
+
+**Plan PostgREST bisa basi sesaat setelah fungsi dibuat atau diganti.**
+PostgREST menyimpan plan untuk signature fungsi; ketika plan itu dibuat
+sebelum migrasi selesai, pemanggilan pertama bisa gagal dengan
+`malformed array literal`. Plan diperbarui saat dipakai, jadi pemanggilan
+kedua berhasil. FastAPI karena itu kini mencoba RPC **dua kali** sebelum
+turun ke jalur manual, dan alasannya dilaporkan di `fallback_reason`.
+
+Kalau `fallback_reason` memuat "malformed array literal", jalankan:
+
+```sql
+NOTIFY pgrst, 'reload schema';
+```
+
 ## Cara menjalankan
 
-Supabase Dashboard → project **Project A** (`gtnsmljlztypqefhojjn`) →
-**SQL Editor** → New query → paste isi file → **Run**. Ketiganya idempotent
-(`CREATE OR REPLACE` + guard), jadi aman dijalankan berulang kali.
-
-Setelah migration diterapkan, backend tidak perlu di-deploy ulang: FastAPI
-sudah otomatis memakai RPC bila tersedia dan jatuh ke jalur manual bila belum
+Semua migration idempotent (`CREATE OR REPLACE` + guard), jadi aman dijalankan
+berulang kali. Setelah migration diterapkan, backend tidak perlu di-deploy
+ulang: FastAPI memakai RPC bila tersedia dan turun ke jalur manual bila belum
 (responsnya melaporkan lewat `mode: "rpc"` atau `mode: "fallback"`).

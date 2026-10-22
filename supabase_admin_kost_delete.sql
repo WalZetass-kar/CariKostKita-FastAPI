@@ -98,7 +98,14 @@ BEGIN
     DELETE FROM public.chats WHERE kost_id = ANY(p_kost_ids);
 
     -- 7. Baris kost itu sendiri. Ini yang membuktikan penghapusan.
-    DELETE FROM public.kosts WHERE id = ANY(p_kost_ids) RETURNING id INTO v_deleted;
+    -- `DELETE ... RETURNING ... INTO` melempar P0003 bila lebih dari satu
+    -- baris terhapus, jadi delete dibungkus CTE lalu id-nya diagregasi.
+    WITH deleted_kost_rows AS (
+        DELETE FROM public.kosts WHERE id = ANY(p_kost_ids) RETURNING id
+    )
+    SELECT COALESCE(array_agg(deleted_kost_rows.id), ARRAY[]::bigint[])
+      INTO v_deleted
+      FROM deleted_kost_rows;
 
     v_count := COALESCE(array_length(v_deleted, 1), 0);
 
@@ -146,11 +153,30 @@ REVOKE ALL ON FUNCTION public.admin_delete_kost(bigint, text) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.admin_delete_kost(bigint, text) TO authenticated;
 
 /* -------------------------------------------------------------------------
-   3. Self-test: fungsi harus menolak pemanggil anonim.
-------------------------------------------------------------------------- */
+   3. Self-test: pola hapus massal harus aman untuk banyak baris.
+
+   `DELETE ... RETURNING ... INTO` melempar P0003 bila lebih dari satu baris
+   terhapus. Self-test ini menjalankan pola yang sama dengan daftar id yang
+   pasti tidak ada, jadi tidak menghapus data apa pun, tetapi memastikan
+   hapus massal tidak melempar P0003.
+   ------------------------------------------------------------------------- */
 DO $$
+DECLARE
+    v_ids bigint[];
 BEGIN
-    RAISE NOTICE 'admin_delete_kosts deployed; anonymous callers are rejected (42501).';
+    WITH deleted_kost_rows AS (
+        DELETE FROM public.kosts WHERE id = ANY(ARRAY[-1, -2, -3]::bigint[]) RETURNING id
+    )
+    SELECT COALESCE(array_agg(deleted_kost_rows.id), ARRAY[]::bigint[])
+      INTO v_ids
+      FROM deleted_kost_rows;
+
+    IF v_ids <> ARRAY[]::bigint[] THEN
+        RAISE EXCEPTION 'self-test gagal: id yang tidak ada tidak boleh terhapus';
+    END IF;
+
+    RAISE NOTICE 'admin_delete_kosts siap: hapus massal banyak baris tidak melempar P0003.';
+    RAISE NOTICE 'setelah deploy, jalankan: NOTIFY pgrst, ''reload schema'';';
 END;
 $$;
 

@@ -2600,7 +2600,14 @@ BEGIN
     DELETE FROM public.chats WHERE kost_id = ANY(p_kost_ids);
 
     -- 7. Baris kost itu sendiri. Ini yang membuktikan penghapusan.
-    DELETE FROM public.kosts WHERE id = ANY(p_kost_ids) RETURNING id INTO v_deleted;
+    -- `DELETE ... RETURNING ... INTO` melempar P0003 bila lebih dari satu
+    -- baris terhapus, jadi delete dibungkus CTE lalu id-nya diagregasi.
+    WITH deleted_kost_rows AS (
+        DELETE FROM public.kosts WHERE id = ANY(p_kost_ids) RETURNING id
+    )
+    SELECT COALESCE(array_agg(deleted_kost_rows.id), ARRAY[]::bigint[])
+      INTO v_deleted
+      FROM deleted_kost_rows;
 
     v_count := COALESCE(array_length(v_deleted, 1), 0);
 
