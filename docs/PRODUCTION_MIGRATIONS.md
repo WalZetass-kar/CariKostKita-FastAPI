@@ -87,4 +87,4 @@ Supabase Dashboard → project **Project A** (`gtnsmljlztypqefhojjn`) →
 
 Setelah migration diterapkan, backend tidak perlu di-deploy ulang: FastAPI
 sudah otomatis memakai RPC bila tersedia dan jatuh ke jalur manual bila belum
-(responsnya时报 lewat `mode: "rpc"` atau `mode: "fallback"`).
+(responsnya melaporkan lewat `mode: "rpc"` atau `mode: "fallback"`).
