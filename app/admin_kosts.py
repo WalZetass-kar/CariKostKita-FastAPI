@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import time
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -299,10 +300,10 @@ def bulk_delete_admin_kosts(
         return {"deleted": True, "count": 0, "message": "Tidak ada listing kost yang ditemukan untuk dihapus."}
 
     # Clean up dependent records safely
-    deleted_ids = _delete_kost_via_rpc(context, target_ids, request.reason)
+    deleted_ids, fallback_reason = _delete_kost_via_rpc(context, target_ids, request.reason)
     mode = "rpc"
     if deleted_ids is None:
-        # RPC belum diterapkan: pakai jalur manual (hanya berhasil untuk kost
+        # RPC belum dipakai: pakai jalur manual (hanya berhasil untuk kost
         # tanpa relasi milik pengguna lain).
         deleted_ids = _delete_kost_tree(context, target_ids)
         mode = "fallback"
@@ -344,37 +345,77 @@ def bulk_delete_admin_kosts(
         "requested": len(target_ids),
         "mode": mode,
         "message": f"Berhasil menghapus {len(deleted_ids)} listing kost.",
+        # Alasan fallback disimpan agar dashboard bisa menjelaskan ke admin
+        # kenapa jalur atomik tidak dipakai, bukan diam-diam turun kelas.
+        "fallback_reason": fallback_reason,
     }
 
 
 def _delete_kost_via_rpc(
     context: AuthenticatedContext, target_ids: list[int], reason: str | None
-) -> list[int] | None:
+) -> tuple[list[int] | None, str | None]:
     """Delete through the ``admin_delete_kosts`` RPC (atomic, bypasses RLS).
 
-    Returns the ids that were really removed, or ``None`` when the RPC is not
-    deployed yet so the caller can fall back to the row-by-row path. The
-    fallback cannot remove rows owned by other users (messages of a chat,
-    for example), so the RPC is the only path that works for every listing.
+    Returns ``(ids, reason)``. ``ids`` is ``None`` when the RPC could not be
+    used, in which case ``reason`` explains why so the caller can fall back
+    to the row-by-row path *and* report the real cause instead of failing
+    silently. The fallback cannot remove rows owned by other users
+    (messages of a chat, for example), so the RPC is the only path that
+    works for every listing.
+
+    The call is retried once: right after the function is deployed,
+    PostgREST may still hold a plan prepared for the previous signature
+    and answer ``malformed array literal``. That plan is refreshed as soon
+    as it is used, so a second attempt succeeds.
     """
-    try:
-        result = context.database.rpc(
-            "admin_delete_kosts",
-            {"p_kost_ids": target_ids, "p_reason": reason},
-        ).execute()
-    except Exception as exc:
-        logger.info("admin_delete_kosts RPC is not available: %s", exc)
-        return None
-    data = getattr(result, "data", None)
-    if not isinstance(data, dict):
-        return None
-    ids: list[int] = []
-    for value in data.get("ids") or []:
+    last_reason: str | None = None
+    for attempt in range(2):
         try:
-            ids.append(int(value))
-        except (TypeError, ValueError):
+            result = context.database.rpc(
+                "admin_delete_kosts",
+                {"p_kost_ids": target_ids, "p_reason": reason},
+            ).execute()
+        except Exception as exc:
+            last_reason = _describe_rpc_error(exc)
+            logger.warning(
+                "admin_delete_kosts RPC gagal (percobaan %d/2): %s", attempt + 1, last_reason
+            )
+            if attempt == 0:
+                time.sleep(0.4)
             continue
-    return ids
+
+        data = getattr(result, "data", None)
+        if not isinstance(data, dict):
+            last_reason = "RPC menjawab dengan bentuk yang tidak dikenal."
+            logger.warning("admin_delete_kosts RPC menjawab tak terduga: %r", data)
+            break
+
+        ids: list[int] = []
+        for value in data.get("ids") or []:
+            try:
+                ids.append(int(value))
+            except (TypeError, ValueError):
+                continue
+        return ids, None
+
+    return None, last_reason or "RPC tidak tersedia."
+
+
+def _describe_rpc_error(exc: Exception) -> str:
+    """Ringkas galat RPC menjadi kalimat yang bisa dibaca admin."""
+    message = str(exc)
+    code = getattr(exc, "code", None)
+    parts = [part for part in (message, code) if part]
+    text = " ".join(parts)
+    if "malformed array literal" in text:
+        return (
+            "PostgREST masih memakai plan lama untuk fungsi admin_delete_kosts "
+            "(plan diperbarui otomatis setelah percobaan pertama). "
+            "Jalankan: NOTIFY pgrst, 'reload schema';"
+        )
+    if "42501" in text or "admin role required" in text:
+        return "Token staf tidak dikenali oleh identity bridge: " + text[:200]
+    return text[:300] or exc.__class__.__name__
 
 
 def _deleted_ids(result: Any) -> list[int]:
@@ -463,7 +504,7 @@ def delete_admin_kost(
 ) -> dict[str, Any]:
     """Delete a single kost listing and its dependent relations."""
     actor_id = get_app_user_id(context)
-    deleted_ids = _delete_kost_via_rpc(context, [kost_id], None)
+    deleted_ids, fallback_reason = _delete_kost_via_rpc(context, [kost_id], None)
     mode = "rpc"
     if deleted_ids is None:
         deleted_ids = _delete_kost_tree(context, [kost_id])
@@ -500,6 +541,7 @@ def delete_admin_kost(
         "count": len(deleted_ids),
         "mode": mode,
         "message": "Listing kost berhasil dihapus.",
+        "fallback_reason": fallback_reason,
     }
 
 
