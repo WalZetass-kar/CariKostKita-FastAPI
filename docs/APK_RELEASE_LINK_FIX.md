@@ -78,6 +78,17 @@ selalu menyebut repo dan versi yang sama. Guard gagal bila:
 Catatan: `Settings(_env_file=None)` dipakai agar guard membaca nilai **kode**,
 bukan nilai `.env` lokal yang bisa berbeda antar mesin.
 
+### 4. Sisa framing "pra-rilis"
+
+Setelah rilis resmi, dua tempat masih menyebut aplikasi dalam tahap pra-rilis:
+
+- heading section kepercayaan di `landing-client.tsx`
+  (`VERSI PRA-RILIS` → `UNDUH RESMI`, judul diarahkan ke alasan mengunduh
+  langsung dari situs; isi section tetap);
+- jawaban FAQ "Mengapa aplikasi belum ada di Google Play Store?" di CMS
+  (diperbarui lewat `PATCH .../admin/settings`, revisi 5 → 6) dan pada
+  default `app/admin_settings.py`.
+
 ## Verifikasi setelah perbaikan
 
 ```
