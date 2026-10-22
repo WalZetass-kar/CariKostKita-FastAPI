@@ -123,3 +123,33 @@ HTML build: fontSize inline < 12px     -> tidak ada
    judul fallback.
 4. `realtimeStatus` kini hanya dibaca lewat live region; pertimbangkan
    indikator visual kecil untuk status sinkronisasi.
+
+## 6. Mockup HP (isi gambar di dalam phone)
+
+Mockup dibuat oleh `scripts/render_all_premium.py` (Pillow + NumPy) yang
+merender UI aplikasi ke dalam bingkai `public/mockup.png` memakai transformasi
+perspektif. Generatornya **tidak bisa dijalankan ulang** karena bergantung
+pada `screen_mask.png` yang tidak pernah di-commit.
+
+| Temuan | Perbaikan |
+| --- | --- |
+| Teks versi/ukuran basi: "1.0.0-beta - 6.9 MB" (APK sebenarnya 1.1.1 / 3,3 MB) | Konstanta `APP_VERSION`/`APK_SIZE` dipusatkan; teks mengikuti rilis |
+| Kapsul fasilitas lebarnya ditebak `len(tag) * 18` sehingga ada kotak kosong di dalam pill | Lebar diukur dari teks sebenarnya (`draw.textlength`) |
+| Harga "Rp 700.000" bertumpuk dengan "/bln" | Keduanya diukur dan disejajarkan dari kanan |
+| Navigasi bawah digambar pada y=2100 sehingga terpotong tepi layar dan home indicator hilang | Digambar lebih ke atas (`NAV_TOP = 1990`), home indicator tampil |
+| Judul "Kost Populer di Pekanbaru" dan "Lihat Semua" tertutup foto kartu | Kartu digeser ke bawah, tinggi foto 390 -> 370 |
+| Pill "KOST PUTRI"/"KOST CAMPUR" dan badge rating menyentuh tepi | Lebarnya mengikuti teks |
+| Teks tidak berpusat (judul APK, tombol, catatan) | Dipusatkan dengan pengukuran teks |
+| `screen_mask.png` tidak ada di repo | Mask area layar dihitung dari kuadrilateral perspektif |
+| `np.matrix` (dihapus di NumPy 2) | Diganti `np.array` |
+
+Ukuran file mockup juga turun 13-20% karena render lebih bersih.
+
+## 7. Sisa pekerjaan (bukan cacat visual)
+
+1. `lucide-react` sudah dicabut dari dependencies.
+2. Aset mati sudah dihapus; aset sumber mockup (`mockup.png`, `mockup.jpg`,
+   `kost-room-*.jpg`) sengaja **dipertahankan** karena dipakai generator.
+3. `refactor.js` (guard lama yang rusak) diganti
+   `scripts/verify_fastapi_contract.mjs` + `npm run verify:contract`.
+4. `npm run render:mockups` merender ulang seluruh mockup.
