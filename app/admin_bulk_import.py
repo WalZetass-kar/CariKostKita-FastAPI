@@ -828,6 +828,8 @@ async def preview_bulk_import(
 
     validated_rows: list[dict[str, Any]] = []
     all_errors: list[dict[str, Any]] = []
+    # Peringatan tidak memblokir impor; baris tetap diproses.
+    all_warnings: list[dict[str, Any]] = []
     sheet_keys: set[str] = set()
 
     sample_regex = re.compile(r"\[contoh\]|\(hapus baris ini[^)]*\)", re.IGNORECASE)
@@ -841,6 +843,7 @@ async def preview_bulk_import(
     for row in raw_rows:
         row_num = row.get("_row_num", 0)
         row_errors: list[str] = []
+        row_warnings: list[str] = []
 
         # Sanitize all fields against formula injection
         clean_row: dict[str, Any] = {
@@ -876,7 +879,16 @@ async def preview_bulk_import(
         elif raw_tipe in ("CAMPUR", "PASUTRI", "ALL", "CAMPURAN"):
             raw_tipe = "CAMPUR"
         if raw_tipe not in ("PUTRA", "PUTRI", "CAMPUR"):
-            row_errors.append("Tipe kost harus bernilai PUTRA, PUTRI, atau CAMPUR.")
+            # Tipe yang kosong atau tidak dikenal TIDAK memblokir impor.
+            # Diisi CAMPUR (menerima penghuni putra maupun putri) supaya
+            # volume data yang masuk tetap besar. Sama seperti provinsi,
+            # kota, dan jumlah kamar yang juga diisi otomatis.
+            clean_row["tipe_kost_asal"] = str(clean_row.get("tipe_kost") or "").strip()
+            clean_row["tipe_kost_defaulted"] = True
+            row_warnings.append(
+                "Tipe kost kosong atau tidak dikenal, diisi CAMPUR."
+            )
+            raw_tipe = "CAMPUR"
         clean_row["tipe_kost"] = raw_tipe
 
         # Price validation using robust IDR parser (handles 850000, 850.000, Rp 850.000)
@@ -965,6 +977,14 @@ async def preview_bulk_import(
             clean_row["photo_count"] = 0
             clean_row["photo_note"] = "Foto belum diunggah"
 
+        for warn in row_warnings:
+            all_warnings.append({
+                "row": row_num,
+                "column": "tipe_kost",
+                "value": name or f"Baris {row_num}",
+                "message": warn,
+            })
+
         if row_errors:
             clean_row["validation_status"] = "invalid"
             for err in row_errors:
@@ -1012,6 +1032,10 @@ async def preview_bulk_import(
             "photo_policy_message": photo_policy_msg,
         },
         "errors": all_errors,
+        "warnings": all_warnings,
+        "defaulted_tipe_count": sum(
+            1 for r in validated_rows if r.get("tipe_kost_defaulted")
+        ),
         "preview_data": validated_rows[:50],  # preview first 50 rows
         "batch_payload": validated_rows,
     }
