@@ -5,6 +5,7 @@ from pydantic import ValidationError
 import app.kosts as kost_routes
 import app.auth_routes as auth_routes
 import app.admin_auth as admin_auth_routes
+import app.admin_settings as admin_settings
 import app.analytics as analytics_routes
 import app.crash_reports as crash_report_routes
 import app.admin_analytics as admin_analytics_routes
@@ -67,6 +68,9 @@ def test_landing_public_configuration_uses_server_settings_without_leaking_other
         supabase_db_key = "must-not-be-returned"
 
     monkeypatch.setattr(main_module, "get_settings", lambda: PublicSettings())
+    # Pembacaan isi landing diambil dari modul settings, jadi mock dipasang di kedua modul agar keduanya memakai konfigurasi yang sama.
+    # kedua modul agar keduanya memakai konfigurasi yang sama.
+    monkeypatch.setattr(admin_settings, "get_settings", lambda: PublicSettings())
     client = TestClient(app)
 
     settings = client.get("/settings")
