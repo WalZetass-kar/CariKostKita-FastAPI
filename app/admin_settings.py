@@ -337,9 +337,12 @@ def _get_base_defaults() -> dict[str, Any]:
         "tagline": "Temukan kost impianmu dengan mudah di Pekanbaru",
         "contact_whatsapp": cfg.public_contact_whatsapp,
         "apk_url": cfg.public_apk_url,
-        "version_name": "v1.0.1",
-        "version_code": 1,
-        "release_notes": "Rilis beta publik CariKostKita untuk mahasiswa dan warga Pekanbaru.",
+        "version_name": "v1.1.1",
+        "version_code": 3,
+        "release_notes": (
+            "Rilis resmi CariKostKita v1.1.1: pencarian kost lebih cepat, "
+            "filter kategori, dan perbaikan bug untuk mahasiswa dan warga Pekanbaru."
+        ),
         "support_email": "support@carikostkita.id",
         "contact_phone": "0761-555-0123",
         "office_address": "Jl. Soekarno Hatta No. 1, Pekanbaru, Riau",
@@ -352,7 +355,7 @@ def _get_base_defaults() -> dict[str, Any]:
         "site_description": "Platform pencarian kost terverifikasi dengan info harga, lokasi, dan fasilitas akurat.",
         "meta_keywords": "cari kost pekanbaru, kost UIR, kost UNRI, kost Bukit Raya, APK CariKostKita",
         "target_city": "Pekanbaru",
-        "apk_size": "6.9 MB",
+        "apk_size": "3.3 MB",
         "min_android": "Android 8.0+",
         "hero_badge_1": "Lokasi dekat kampus & area strategis",
         "hero_badge_2": "Detail kost & foto kamar lengkap",
@@ -372,7 +375,7 @@ def _get_base_defaults() -> dict[str, Any]:
         "popup_image_url": "",
         "popup_button_label": "",
         "popup_button_url": "",
-        "github_url": "https://github.com/g-423/KosKita",
+        "github_url": "https://github.com/WalZetass-kar/CariKostKita",
         "brand_color": "#6D0808",
         # Default Collections
         "nav_links": [

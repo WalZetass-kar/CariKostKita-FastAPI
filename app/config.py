@@ -22,8 +22,8 @@ class Settings(BaseSettings):
     )
     public_apk_url: str = Field(
         default=(
-            "https://github.com/g-423/KosKita/releases/download/v1.0.0-beta/"
-            "CariKostKita-v1.0.0-beta.apk"
+            "https://github.com/WalZetass-kar/CariKostKita/releases/download/v1.1.1/"
+            "CariKostKita-v1.1.1-release.apk"
         ),
         validation_alias="PUBLIC_APK_URL",
     )
