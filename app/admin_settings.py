@@ -337,11 +337,12 @@ def _get_base_defaults() -> dict[str, Any]:
         "tagline": "Temukan kost impianmu dengan mudah di Pekanbaru",
         "contact_whatsapp": cfg.public_contact_whatsapp,
         "apk_url": cfg.public_apk_url,
-        "version_name": "v1.1.1",
-        "version_code": 3,
+        "version_name": "v1.1.2",
+        "version_code": 4,
         "release_notes": (
-            "Rilis resmi CariKostKita v1.1.1: pencarian kost lebih cepat, "
-            "filter kategori, dan perbaikan bug untuk mahasiswa dan warga Pekanbaru."
+            "Rilis resmi CariKostKita v1.1.2: beranda menampilkan 10 kost "
+            "terdekat lebih dulu lalu memuat sisanya saat digulir, dan tampilan "
+            "mockup di halaman promosi diperbarui."
         ),
         "support_email": "support@carikostkita.id",
         "contact_phone": "0761-555-0123",
