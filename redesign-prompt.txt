@@ -1,0 +1,578 @@
+# MASTER PROMPT — REDESIGN LANDING PAGE CARIKOSTKITA
+
+## 1. ROLE DAN TUJUAN
+
+Bertindak sebagai Senior UI/UX Designer, Senior Frontend Engineer, dan Design System Specialist yang berpengalaman membangun landing page produk digital yang profesional, modern, responsif, dan siap produksi.
+
+Saya ingin melakukan redesign dan penyempurnaan UI/UX landing page **CariKostKita**, aplikasi pencarian kost di Pekanbaru untuk mahasiswa dan pekerja.
+
+Referensi utama adalah screenshot website CariKostKita yang saya berikan. Lakukan evaluasi berdasarkan tampilan tersebut, audit kode sumber repository yang sebenarnya, kemudian implementasikan perbaikan langsung pada project yang sudah ada.
+
+**PENTING:**
+- Jangan hanya memberikan rekomendasi atau membuat mockup.
+- Jangan membuat ulang project dari nol.
+- Jangan mengganti teknologi, framework, struktur backend, sistem routing, atau arsitektur aplikasi tanpa alasan teknis yang kuat.
+- Jangan menghapus fitur yang sudah berjalan.
+- Jangan mengganti seluruh desain dengan template SaaS generik buatan AI.
+- Pertahankan identitas dan karakter visual CariKostKita.
+- Prioritaskan kualitas implementasi, keterbacaan, konsistensi, kerapian, dan pengalaman pengguna.
+
+Target akhirnya adalah landing page yang terlihat seperti produk digital sungguhan yang dirancang oleh tim desain profesional, bukan website hasil generator template.
+
+## 2. TAHAP PERTAMA: AUDIT PROJECT
+
+Sebelum mengubah kode, lakukan audit repository secara menyeluruh.
+
+Identifikasi:
+1. Framework frontend dan versi yang digunakan.
+2. Struktur folder, entry point, halaman, layout, dan komponen.
+3. File stylesheet, konfigurasi desain, font, ikon, dan aset gambar.
+4. Komponen navbar, hero, feature cards, instalasi aplikasi, section pemilik kost, FAQ, CTA, footer, dan floating widgets.
+5. Sumber gambar mockup HP serta screenshot aplikasi yang digunakan.
+6. Integrasi WhatsApp, tombol download APK, navigasi, tautan sosial, accordion FAQ, dan seluruh interaksi.
+7. Komponen yang berulang, CSS yang saling bertabrakan, spacing yang tidak konsisten, serta elemen dekoratif yang tidak diperlukan.
+8. Elemen mengambang berwarna hitam yang terlihat berulang kali pada sisi kanan screenshot. Telusuri sumber sebenarnya, termasuk komponen debug, widget pihak ketiga, ekstensi yang terintegrasi ke aplikasi, atau elemen internal lainnya. Jangan mengasumsikan sumbernya tanpa pemeriksaan.
+
+Setelah audit, buat daftar singkat masalah yang ditemukan. Kemudian langsung implementasikan perbaikannya.
+
+Jangan berhenti setelah menyampaikan hasil audit.
+
+## 3. ARAH VISUAL DAN IDENTITAS BRAND
+
+Gunakan arah visual berikut.
+
+Nama produk: CariKostKita.
+
+Karakter desain:
+- Modern, minimal, bersih, ramah, dan terpercaya.
+- Profesional tetapi tidak kaku.
+- Cocok untuk mahasiswa dan pekerja yang mencari kost.
+- Memiliki karakter lokal Pekanbaru tanpa dekorasi lokal yang dipaksakan.
+- Fokus pada kejelasan informasi dan konversi download aplikasi.
+- Mengutamakan layout editorial yang rapi daripada dekorasi berlebihan.
+
+Palet warna:
+- Maroon utama: #790F13.
+- Maroon gelap untuk overlay hero: #3A090B.
+- Putih tulang: #FCFAF5.
+- Krem section: #F2EDDF.
+- Putih kartu: #FFFFFF.
+- Teks utama: #302A28.
+- Teks sekunder: #746B65.
+- Border: #E7E0D5.
+- Hijau WhatsApp hanya untuk tombol WhatsApp yang relevan.
+
+Pertahankan logo dan identitas CariKostKita yang sudah ada.
+
+Jangan mengubah seluruh warna brand hanya demi mengikuti tren desain.
+
+### Larangan visual
+
+- Tidak menggunakan gradient.
+- Tidak menggunakan glassmorphism.
+- Tidak menggunakan efek neon.
+- Tidak menggunakan shadow tebal atau berlebihan.
+- Tidak menggunakan terlalu banyak border radius.
+- Tidak menggunakan animasi dekoratif yang tidak berguna.
+- Tidak menambahkan emoji sebagai pengganti ikon UI.
+- Tidak menggunakan ikon dari berbagai library dengan gaya yang tidak konsisten.
+- Tidak membuat setiap section terlihat seperti template yang sama.
+- Tidak menambahkan ilustrasi generik yang tidak berhubungan dengan produk.
+- Tidak menambahkan elemen visual yang hanya mempercantik tampilan tetapi mengganggu informasi.
+
+Gunakan warna solid, border tipis, tipografi yang kuat, dan spacing yang terukur.
+
+## 4. DESIGN SYSTEM DAN KONSISTENSI
+
+Buat atau rapikan design tokens berdasarkan struktur project yang sudah ada.
+
+### Tipografi
+
+Gunakan satu keluarga font utama, prioritaskan font yang sudah tersedia. Jika belum ada, gunakan Plus Jakarta Sans atau Inter dengan fallback yang sesuai.
+
+Target ukuran desktop:
+- Hero headline: 46–54 px, menyesuaikan lebar layout.
+- Judul section: 28–32 px.
+- Judul kartu: 15–17 px.
+- Body text: 14–16 px.
+- Navigasi: 13–14 px.
+- Label dan metadata: 12–13 px jika memang diperlukan.
+
+Target mobile:
+- Hero headline: 32–38 px, responsif terhadap lebar viewport.
+- Judul section: 24–28 px.
+- Judul kartu: 15–17 px.
+- Body text: 14–16 px.
+- Navigasi dan kontrol mengikuti ukuran yang nyaman digunakan.
+
+Hindari teks yang terlalu kecil. Jangan menggunakan font-size mikro hanya untuk memuat lebih banyak konten.
+
+Gunakan line-height yang sesuai:
+- Headline: sekitar 1.1–1.2.
+- Judul: sekitar 1.2–1.35.
+- Body: sekitar 1.5–1.7.
+
+Angka tersebut merupakan pedoman, bukan nilai wajib untuk semua komponen.
+
+### Spacing
+
+Gunakan sistem spacing yang konsisten, misalnya kelipatan 4 atau 8 px.
+
+- Jarak judul section ke deskripsi: sekitar 8–12 px.
+- Jarak deskripsi ke konten: sekitar 24–32 px.
+- Padding kartu desktop: sekitar 20–24 px.
+- Gap antarkartu: sekitar 16–20 px.
+- Padding horizontal konten desktop: sekitar 48 px pada layout yang sesuai.
+- Lebar konten utama: sekitar 1120–1200 px dengan margin otomatis.
+- Padding section vertikal: sekitar 64–88 px pada desktop.
+
+Sesuaikan berdasarkan viewport dan komposisi asli. Jangan memaksakan nilai identik jika justru merusak layout.
+
+### Komponen
+
+Samakan perilaku dan tampilannya untuk:
+- Primary button.
+- Secondary button.
+- Text link.
+- Feature card.
+- Icon container.
+- FAQ accordion.
+- Section heading.
+- Floating WhatsApp button.
+- Navigation link.
+- Badge status yang benar-benar diperlukan.
+
+Gunakan radius secara konsisten, umumnya 8–14 px untuk card dan 6–10 px untuk tombol. Jangan membuat seluruh elemen terlalu bulat.
+
+Gunakan shadow hanya jika diperlukan untuk memisahkan elemen dari latar. Utamakan border tipis dan perbedaan warna permukaan.
+
+## 5. NAVBAR DAN HEADER
+
+Pertahankan logo CariKostKita di sisi kiri, navigasi utama di tengah, dan tombol Download APK di sisi kanan pada desktop.
+
+Navigasi yang dipertahankan:
+- Beranda.
+- Fitur.
+- Cara Instal.
+- Untuk Pemilik Kost.
+- FAQ.
+
+Perbaikan:
+1. Rapikan alignment horizontal dan vertikal.
+2. Pastikan logo tidak terlalu kecil.
+3. Buat status navigasi aktif jelas tetapi tidak berlebihan.
+4. Perjelas ukuran teks dan jarak antarmenu.
+5. Gunakan tombol download maroon yang kontras.
+6. Hindari navbar yang terlalu tinggi.
+7. Jika menggunakan sticky header, pastikan tidak menutupi anchor section.
+8. Pada mobile, gunakan navigasi yang benar-benar berfungsi dan tidak membuat header sesak.
+
+Jangan mengganti logo dengan teks biasa atau logo generik.
+
+## 6. HERO SECTION
+
+Pertahankan konsep hero dengan latar aerial kota Pekanbaru dan mockup aplikasi Android di sisi kanan.
+
+Struktur:
+- Eyebrow kecil: CARIKOSTKITA · PEKANBARU.
+- Headline utama: "Temukan Kost Nyaman & Terpercaya di Pekanbaru".
+- Deskripsi singkat yang menjelaskan manfaat aplikasi.
+- Primary CTA: Download APK.
+- Secondary CTA: Lihat Fitur.
+- Informasi pendukung secukupnya.
+
+Perbaikan visual:
+1. Pastikan headline menjadi fokus utama.
+2. Batasi lebar teks agar line break terlihat alami.
+3. Gunakan overlay maroon solid atau transparansi warna maroon yang cukup untuk memastikan kontras teks terhadap foto. Ini bukan gradient.
+4. Jangan membuat seluruh informasi kecil di bawah tombol menjadi terlalu padat.
+5. Hapus metadata yang tidak membantu keputusan pengguna.
+6. Pertahankan maksimal tiga poin keunggulan ringkas jika benar-benar diperlukan.
+7. Gunakan ikon konsisten dan jangan mencampurkan terlalu banyak simbol.
+8. Perbaiki posisi mockup agar komposisi kiri dan kanan seimbang.
+9. Pastikan mockup tidak menutupi headline atau tombol.
+10. Gunakan aset screenshot aplikasi yang tajam dan benar-benar berasal dari produk.
+11. Hindari perspektif mockup yang terlalu ekstrem sehingga konten aplikasi tidak terbaca.
+12. Gunakan shadow tipis dan realistis hanya jika membantu memisahkan mockup dari background.
+
+Hero harus tetap menarik tanpa mengandalkan animasi berlebihan.
+
+CTA harus menggunakan URL download yang benar-benar digunakan project. Jangan membuat URL APK baru atau mengubah endpoint download tanpa verifikasi.
+
+## 7. SECTION VERSI PRA-RILIS
+
+Pertahankan bagian yang menjelaskan manfaat aplikasi sebelum atau selama versi pra-rilis.
+
+Judul tetap menjelaskan manfaat versi pra-rilis CariKostKita.
+
+Evaluasi tiga kartu manfaat yang sudah ada:
+- Berkas resmi dan terverifikasi.
+- Ringan dan hemat kuota.
+- Izin yang masuk akal.
+
+Perbaiki:
+1. Ukuran ikon dan icon container.
+2. Hierarki judul dan deskripsi.
+3. Padding kartu.
+4. Jarak antarkartu.
+5. Kontras teks.
+6. Alignment konten.
+
+Gunakan ikon Font Awesome yang sesuai, misalnya shield, bolt, dan lock jika maknanya cocok dengan informasi yang benar.
+
+Jangan membuat klaim keamanan, verifikasi, performa, atau privasi yang tidak didukung implementasi nyata.
+
+Pertahankan teks faktual yang sudah ada kecuali ditemukan masalah yang jelas. Jangan menambahkan klaim pemasaran yang tidak bisa dibuktikan.
+
+## 8. SECTION FITUR APLIKASI
+
+Pertahankan empat kelompok fitur yang sudah ada:
+- Pencarian Mudah.
+- Informasi Lengkap.
+- Lokasi Strategis.
+- Tampilan Sederhana.
+
+Redesign kartu agar lebih matang.
+
+Ketentuan:
+1. Gunakan grid empat kolom pada desktop jika lebar viewport mencukupi.
+2. Gunakan dua kolom pada tablet bila sesuai.
+3. Gunakan satu kolom atau grid dua kolom yang tetap nyaman pada mobile.
+4. Setiap kartu menggunakan icon container berukuran sekitar 38–42 px.
+5. Ukuran ikon sekitar 18–20 px.
+6. Gunakan ikon Font Awesome yang sesuai dan konsisten.
+7. Buat judul kartu tegas dan deskripsi mudah dibaca.
+8. Samakan padding dan alignment kartu.
+9. Gunakan border tipis dan latar putih atau putih tulang yang memiliki kontras jelas terhadap section.
+10. Jangan menambahkan shadow berat.
+11. Jangan membuat seluruh kartu terlihat seperti tombol jika tidak dapat diklik.
+12. Jangan menambahkan animasi hover berlebihan.
+
+Pastikan teks setiap kartu menjelaskan manfaat yang nyata bagi pengguna, bukan sekadar slogan.
+
+## 9. SECTION CARA INSTAL
+
+Pertahankan layout dua kolom:
+- Mockup atau ilustrasi perangkat di sebelah kiri.
+- Penjelasan langkah instalasi di sebelah kanan.
+
+Pertahankan alur instalasi yang sudah benar dan sesuai dengan mekanisme distribusi APK aktual.
+
+Rapikan langkah-langkah menjadi empat tahapan:
+1. Download APK.
+2. Konfirmasi dialog browser jika muncul.
+3. Izinkan sumber instalasi bila diperlukan oleh perangkat Android.
+4. Selesaikan instalasi dan buka aplikasi.
+
+Jangan mengubah urutan berdasarkan asumsi jika alur instalasi yang sebenarnya berbeda.
+
+Redesign kartu langkah:
+- Nomor langkah menjadi penanda visual yang jelas.
+- Judul langkah lebih menonjol daripada deskripsi.
+- Hilangkan badge status yang tidak dibutuhkan.
+- Gunakan tinggi dan padding yang konsisten.
+- Hindari teks yang terlalu kecil.
+- Pastikan kartu tidak terlalu padat.
+- Berikan jarak vertikal yang konsisten.
+
+Pertahankan tombol Download APK dan tautan panduan keamanan Android jika sudah tersedia.
+
+Pastikan seluruh tautan berfungsi. Jangan mengarang URL dokumentasi atau link download.
+
+Pada mobile, susun mockup dan langkah instalasi secara vertikal dengan urutan yang logis.
+
+## 10. SECTION KHUSUS PEMILIK KOST
+
+Pertahankan bagian yang mengajak pemilik kost mendaftarkan properti mereka.
+
+Gunakan layout dua kolom:
+- Sebelah kiri: label section, headline, deskripsi, tombol WhatsApp, dan tombol download aplikasi bila relevan.
+- Sebelah kanan: kartu yang menjelaskan proses pendaftaran pemilik kost.
+
+Perbaikan:
+1. Perjelas hierarki headline.
+2. Buat deskripsi singkat dan mudah dipahami.
+3. Rapikan lima langkah atau poin yang sudah tersedia.
+4. Samakan ukuran nomor, jarak, dan alignment setiap langkah.
+5. Jangan membuat daftar terlihat seperti tabel administrasi yang kaku.
+6. Pertahankan WhatsApp sebagai CTA yang menonjol untuk kontak pemilik kost.
+7. Pastikan CTA sekunder tidak memiliki bobot visual yang sama dengan CTA utama jika tujuannya berbeda.
+8. Jangan menambahkan shadow tebal atau elemen dekoratif yang tidak dibutuhkan.
+
+Jangan mengubah prosedur pendaftaran, verifikasi pemilik, atau alur bisnis aplikasi tanpa memeriksa implementasi yang sudah ada.
+
+## 11. SECTION TENTANG KAMI DAN FAQ
+
+Pertahankan section dua kolom.
+
+### Tentang Kami
+
+Pertahankan:
+- Identitas CariKostKita.
+- Deskripsi produk.
+- Informasi kontak yang sudah benar.
+- Tautan media sosial yang sudah tersedia.
+
+Perbaikan:
+- Rapikan ikon dan ukuran teks.
+- Kurangi elemen yang terlalu rapat.
+- Gunakan jarak vertikal konsisten.
+- Buat informasi kontak mudah ditemukan.
+- Pastikan ikon media sosial tidak terlalu kecil.
+- Gunakan Font Awesome atau ikon brand resmi dari library yang sudah tersedia.
+
+Jangan mengubah alamat, nomor telepon, email, atau akun media sosial tanpa sumber yang valid.
+
+### FAQ
+
+Pertahankan pertanyaan yang sudah tersedia dan perilaku accordion yang sudah berfungsi.
+
+Perbaikan:
+1. Naikkan keterbacaan teks pertanyaan.
+2. Gunakan padding yang konsisten.
+3. Perjelas pembeda setiap item menggunakan border tipis.
+4. Pastikan ikon chevron memiliki posisi yang benar.
+5. Gunakan animasi accordion singkat hanya jika sesuai dengan implementasi saat ini.
+6. Pastikan jawaban tidak terpotong.
+7. Pastikan keyboard, focus state, dan screen reader dapat mengakses kontrol dengan benar.
+8. Jangan mengubah FAQ menjadi modal atau halaman terpisah jika tidak dibutuhkan.
+
+Jangan mengarang jawaban mengenai dukungan perangkat, biaya, keamanan, ketersediaan aplikasi, atau proses verifikasi.
+
+Pada mobile, susun section menjadi satu kolom dan pastikan seluruh accordion mudah digunakan.
+
+## 12. SECTION UJI COBA DAN MASUKAN
+
+Pertahankan bagian yang mengajak pengguna memberikan kritik dan saran melalui WhatsApp.
+
+Perbaikan:
+- Sederhanakan layout.
+- Buat headline terlihat jelas.
+- Batasi lebar deskripsi.
+- Gunakan satu CTA utama yang jelas.
+- Pertahankan warna hijau WhatsApp untuk tombol tersebut.
+- Jangan menambahkan form baru jika memang belum ada backend yang mendukungnya.
+
+Pastikan tautan WhatsApp menggunakan nomor dan format URL yang sudah ada di project.
+
+## 13. CTA PENUTUP
+
+Pertahankan banner maroon menjelang footer.
+
+Struktur:
+- Headline singkat yang mengajak pengguna menemukan kost terbaik.
+- Deskripsi singkat.
+- Tombol Download APK.
+
+Perbaikan:
+1. Gunakan alignment yang rapi.
+2. Pastikan headline dan tombol tidak saling berebut perhatian.
+3. Gunakan warna teks yang memiliki kontras memadai.
+4. Gunakan tombol dengan ukuran yang nyaman.
+5. Hindari dekorasi tambahan.
+6. Pada mobile, susun konten secara vertikal jika diperlukan.
+7. Pastikan tombol tetap mengarah ke file APK yang benar.
+
+CTA penutup harus menjadi ajakan yang jelas, bukan pengulangan seluruh informasi dari hero.
+
+## 14. FOOTER
+
+Rapikan footer agar terlihat sederhana dan profesional.
+
+Pertahankan:
+- Logo dan identitas CariKostKita.
+- Deskripsi singkat.
+- Informasi alamat dan kontak yang sudah tersedia.
+- Link navigasi utama.
+- Link kebijakan privasi dan syarat yang sudah ada.
+- Ikon media sosial.
+- Informasi copyright.
+
+Perbaikan:
+1. Kelompokkan informasi secara logis.
+2. Samakan alignment.
+3. Perjelas ukuran teks dan link.
+4. Gunakan jarak yang cukup.
+5. Kurangi teks berukuran terlalu kecil.
+6. Hindari garis pemisah berlebihan.
+7. Jangan membuat footer menjadi terlalu tinggi.
+8. Pastikan link benar-benar mengarah ke tujuan yang valid.
+9. Pastikan footer tidak bertumpuk dengan floating WhatsApp button.
+
+Pertahankan latar putih tulang atau krem yang sesuai dengan desain keseluruhan.
+
+## 15. AUDIT FLOATING WIDGET DAN WHATSAPP
+
+Bagian ini wajib diperiksa secara khusus.
+
+Pada screenshot referensi, terlihat beberapa elemen kecil berwarna hitam yang berulang di sisi kanan pada banyak section, serta tombol WhatsApp mengambang di bagian bawah.
+
+Lakukan investigasi terhadap:
+- Komponen floating yang dirender berulang.
+- Pemanggilan komponen pada setiap section.
+- Posisi fixed dan sticky.
+- Script pihak ketiga.
+- Komponen debug.
+- Widget ekstensi browser yang mungkin hanya muncul pada lingkungan tertentu.
+
+Jangan langsung menghapus elemen tanpa mengetahui sumbernya.
+
+Jika elemen hitam berasal dari aplikasi dan tidak memiliki fungsi produk yang diperlukan, hapus dari production UI. Jika berasal dari ekstensi browser, dokumentasikan bahwa elemen tersebut bukan bagian dari website.
+
+Untuk WhatsApp:
+- Tampilkan hanya satu floating button.
+- Gunakan warna hijau WhatsApp yang sesuai.
+- Gunakan ikon resmi atau Font Awesome WhatsApp yang tersedia.
+- Pastikan tombol tidak menutupi konten penting.
+- Sesuaikan posisi dengan safe area pada mobile.
+- Pastikan ukuran tombol cukup untuk disentuh.
+- Pastikan tautan dan pesan WhatsApp tetap sesuai implementasi yang ada.
+
+Jangan membuat floating button baru jika komponen yang sudah ada bisa diperbaiki.
+
+## 16. RESPONSIVE DESIGN
+
+Implementasikan dan uji layout setidaknya pada viewport berikut:
+- Mobile kecil: 320–375 px.
+- Mobile umum: 390–430 px.
+- Tablet: 768 px.
+- Laptop: 1280 px.
+- Desktop lebar: 1440 px atau lebih.
+
+Pastikan:
+- Tidak ada horizontal overflow.
+- Tidak ada teks terpotong.
+- Tidak ada tombol yang saling bertumpuk.
+- Tidak ada mockup yang keluar dari viewport.
+- Grid card beradaptasi secara alami.
+- Navbar tetap dapat digunakan.
+- Hero tetap memiliki hierarki visual yang jelas.
+- FAQ nyaman digunakan.
+- Floating WhatsApp tidak menutupi CTA.
+- Spacing tidak terlalu sempit atau terlalu lebar.
+- Gambar memiliki rasio yang sesuai.
+- Layout tidak bergantung pada fixed height yang merusak konten.
+
+Gunakan CSS Grid, Flexbox, media queries, dan teknik responsif yang sesuai dengan framework project.
+
+Jangan hanya mengecilkan seluruh elemen desktop untuk mendapatkan versi mobile.
+
+## 17. AKSESIBILITAS DAN KUALITAS INTERAKSI
+
+Periksa:
+- Kontras warna teks dan latar.
+- Focus state keyboard.
+- Semantik heading.
+- Label tombol dan tautan.
+- Alt text pada gambar.
+- Atribut aksesibilitas accordion.
+- Area klik pada navigasi dan tombol.
+- Reduced motion jika menggunakan animasi.
+- Ukuran teks yang nyaman dibaca.
+
+Pastikan elemen dekoratif tidak mengganggu screen reader.
+
+Gunakan animasi seperlunya, singkat, dan tidak menghambat interaksi.
+
+## 18. PERTAHANKAN FUNGSI YANG SUDAH ADA
+
+Ini adalah batasan yang wajib dipatuhi.
+
+Jangan merusak atau menghilangkan:
+- Navigasi antarsection.
+- Download APK.
+- Link panduan instalasi.
+- Tombol WhatsApp.
+- FAQ accordion.
+- Link media sosial.
+- Routing.
+- SEO metadata.
+- Analytics yang sudah digunakan.
+- Integrasi backend.
+- Mekanisme konfigurasi konten.
+- Fitur admin atau pengaturan website yang sudah tersedia.
+- Fungsi responsif yang sudah berjalan.
+
+Jangan mengubah endpoint, skema database, autentikasi, izin, atau konfigurasi deployment untuk pekerjaan redesign visual ini.
+
+Jangan mengganti aset asli dengan placeholder.
+
+Jika suatu fungsi belum bekerja, identifikasi dan laporkan masalahnya. Jangan mengklaim telah memperbaikinya jika belum diuji.
+
+## 19. STANDAR IMPLEMENTASI KODE
+
+- Edit file project yang benar-benar digunakan.
+- Gunakan komponen yang sudah tersedia sebelum membuat komponen baru.
+- Hindari duplikasi komponen dan CSS.
+- Hindari penggunaan !important secara berlebihan.
+- Hapus style yang tidak lagi digunakan setelah memastikan tidak memengaruhi bagian lain.
+- Jangan membuat satu file CSS raksasa jika project sudah memiliki sistem styling yang terorganisasi.
+- Jangan memasang dependency baru tanpa kebutuhan yang jelas.
+- Jangan mengubah konfigurasi build tanpa alasan.
+- Jangan membuat mock data baru untuk menggantikan data aktual.
+- Jangan menulis ulang seluruh aplikasi hanya demi perubahan tampilan.
+- Jangan mengubah isi informasi bisnis tanpa dasar.
+- Pertahankan konsistensi penamaan dan struktur kode yang sudah digunakan.
+
+Jika project menggunakan Tailwind CSS, manfaatkan utility dan konfigurasi yang sudah tersedia. Jika menggunakan CSS Modules atau stylesheet biasa, ikuti pola yang ada. Jangan mengganti sistem styling hanya karena preferensi pribadi.
+
+## 20. VALIDASI SETELAH REDESIGN
+
+Setelah implementasi:
+
+1. Jalankan aplikasi menggunakan perintah yang sesuai dengan project.
+2. Jalankan lint dan type-check jika tersedia.
+3. Jalankan build production.
+4. Periksa console browser dan network request.
+5. Uji seluruh tombol dan link utama.
+6. Uji download APK.
+7. Uji FAQ accordion.
+8. Uji tombol WhatsApp.
+9. Periksa seluruh section dari hero sampai footer.
+10. Uji beberapa viewport mobile dan desktop.
+11. Pastikan tidak ada overflow atau layout rusak.
+12. Pastikan tidak ada regresi pada fungsi yang sebelumnya bekerja.
+
+Jika tersedia browser automation, gunakan untuk mengambil screenshot sebelum dan sesudah perubahan pada viewport yang sama.
+
+Bandingkan hasilnya dengan screenshot referensi. Periksa hierarki visual, alignment, tipografi, ukuran card, keterbacaan, serta konsistensi spacing.
+
+Jangan menyatakan build berhasil atau seluruh pengujian lulus sebelum benar-benar menjalankannya.
+
+## 21. KRITERIA HASIL AKHIR
+
+Redesign dinyatakan berhasil apabila:
+
+- Identitas CariKostKita tetap terjaga.
+- Landing page terlihat lebih profesional dan tidak generik.
+- Hierarki tipografi jelas.
+- Teks nyaman dibaca.
+- Ikon konsisten.
+- Card lebih rapi dan memiliki proporsi yang baik.
+- Mockup HP terlihat menyatu dengan layout.
+- Setiap section memiliki spacing yang konsisten.
+- CTA utama mudah ditemukan.
+- Footer lebih sederhana.
+- Tidak ada floating widget internal yang berulang pada production UI.
+- Versi mobile dan desktop sama-sama nyaman digunakan.
+- Semua fitur dan tautan yang sudah ada tetap berfungsi.
+- Build production berhasil tanpa error yang belum ditangani.
+
+## 22. OUTPUT YANG WAJIB DILAPORKAN
+
+Setelah selesai, berikan laporan ringkas yang berisi:
+
+1. Ringkasan kondisi UI sebelum redesign.
+2. Daftar masalah utama yang ditemukan.
+3. Daftar file yang diubah.
+4. Perubahan desain yang berhasil diimplementasikan.
+5. Fitur yang sudah diuji.
+6. Hasil lint, type-check, dan build jika tersedia.
+7. Masalah yang masih tersisa.
+8. Screenshot hasil akhir jika lingkungan pengembangan mendukungnya.
+
+Jangan hanya menyampaikan rencana. Kerjakan implementasinya sampai selesai sesuai kemampuan dan akses repository.
+
+PRINSIP AKHIR:
+
+Pertahankan karakter CariKostKita. Benahi detail yang buruk, sederhanakan komponen yang terlalu ramai, perkuat tipografi dan spacing, serta tingkatkan kualitas visual secara terukur. Hasil akhir harus terasa dirancang secara sengaja, bukan sekadar hasil penerapan template AI.

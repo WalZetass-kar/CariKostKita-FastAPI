@@ -546,32 +546,33 @@ def load_settings_from_database(context: AuthenticatedContext | None = None) -> 
 
 
 def get_current_settings(context: AuthenticatedContext | None = None) -> dict[str, Any]:
-    """Retrieve current platform settings."""
-    if _in_memory_settings:
-        defaults = _get_base_defaults()
-        return {**defaults, **_in_memory_settings}
+    """Ambil pengaturan platform dari store durable.
+
+    Cache per-instance TIDAK boleh dipakai di sini. Vercel menjalankan
+    banyak instance; instance yang长久 warm dapat menyajikan isi lama
+    selama berjam-jam walau instance lain sudah menyimpan nilai baru.
+    Pembacaan selalu querying baris durable; isi dalam memori hanya
+    dipakai sebagai cadangan saat store sedang tidak terjangkau.
+    """
     return load_settings_from_database(context)
 
 
 def get_public_settings_payload() -> dict[str, Any]:
     """Get dynamic public settings overrides.
 
-    The durable store is the single source of truth. When it cannot be read
-    the already-known content is served, so the landing page keeps working
-    instead of silently switching to built-in defaults.
+    Durable store is the single source of truth, so the value is read
+    fresh on every call. The in-memory copy is only a fallback when the
+    store is unreachable, which keeps the landing page rendering instead
+    of silently switching to built-in defaults.
     """
     global _in_memory_settings
-    if not _in_memory_settings:
-        load_settings_from_database(None)
-    return _in_memory_settings
+    return load_settings_from_database(None)
 
 
 def get_latest_release_payload() -> dict[str, Any]:
     """Get dynamic latest release overrides."""
     global _in_memory_settings
-    if not _in_memory_settings:
-        load_settings_from_database(None)
-    return _in_memory_settings
+    return load_settings_from_database(None)
 
 
 def _format_settings_response(settings: dict[str, Any]) -> dict[str, Any]:
