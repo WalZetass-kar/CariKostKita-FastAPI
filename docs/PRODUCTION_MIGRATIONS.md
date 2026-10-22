@@ -9,7 +9,8 @@ ini menolak pemanggil anonim, jadi probe tidak menulis apa pun).
 | Item | Status |
 | --- | --- |
 | `supabase_landing_settings_revision.sql` | ✅ **sudah dijalankan operator** — `ensure_platform_settings_revision()` mengembalikan `revision: 3`, `set_platform_settings` men-stamp `revision: 4` dan nilainya mengalir ke API publik |
-| `supabase_admin_kost_delete.sql` | ⚠️ **sudah terpasang, tetapi masih bermasalah** — perlu hotfix (lihat di bawah) |
+| `supabase_admin_kost_delete.sql` | ✅ **sudah dijalankan operator** — versi lama diganti versi perbaikan + hotfix |
+| `supabase_admin_kost_delete_hotfix.sql` | ✅ **sudah dijalankan operator** (22 Okt 2026) — terverifikasi di produksi (lihat di bawah) |
 | `supabase_landing_realtime.sql` | ⏳ opsional, belum dijalankan |
 
 ## Fungsi yang sudah ada di production
@@ -24,7 +25,7 @@ ini menolak pemanggil anonim, jadi probe tidak menulis apa pun).
 | `ensure_platform_settings_revision()` | ✅ **ada** (dipasang 22 Okt 2026) |
 | `get_platform_settings()` | ✅ **versi baru** — mengembalikan `_revision` & `_updated_at` |
 | `set_platform_settings(p_settings)` | ✅ **versi baru** — men-stamp `_revision` dari sequence |
-| `admin_delete_kosts(p_kost_ids, p_reason)` | ⚠️ ada, tapi **hanya bisa menghapus 1 listing per panggilan** (lihat hotfix) |
+| `admin_delete_kosts(p_kost_ids, p_reason)` | ✅ **sudah diperbaiki** — menghapus banyak listing dalam satu statement (diverifikasi produksi) |
 | `admin_delete_kost(p_kost_id, p_reason)` | ada (memakai fungsi yang sama) |
 | `admin_update_kost_status(p_kost_id, p_status)` | ada |
 | `admin_moderate_user(...)` | ada |
@@ -35,9 +36,31 @@ ini menolak pemanggil anonim, jadi probe tidak menulis apa pun).
 | `resubmit_kost_for_current_app_user(...)` | ada |
 | `update_my_kost_status_for_current_app_user(...)` | ada |
 
-## ⬜ Hotfix yang harus dijalankan operator — `supabase_admin_kost_delete_hotfix.sql`
+## ✅ Hotfix `supabase_admin_kost_delete_hotfix.sql` — sudah dijalankan & terverifikasi
 
-### Gejalanya
+Status: **selesai** (22 Okt 2026).
+
+Verifikasi di produksi memakai dua baris kost uji yang dibuat khusus lalu
+dihapus melalui satu permintaan `POST /api/v1/admin/kosts/bulk-delete` —
+tepat jalur yang dulu memicu `P0003`:
+
+```json
+{
+  "deleted": true,
+  "count": 2,
+  "requested": 2,
+  "mode": "rpc",
+  "fallback_reason": null,
+  "message": "Berhasil menghapus 2 listing kost."
+}
+```
+
+`mode: "rpc"` dengan `fallback_reason: null` membuktikan fungsi SQL kini
+menangani multi-row delete, dan sisa baris uji di database tinggal 0.
+
+Bagian di bawah ini dipertahankan sebagai catatan sebab-akar.
+
+### Gejalanya (sebelum hotfix)
 
 Hapus massal listing kost dari Dashboard Admin **tidak pernah memakai jalur
 atomik**. Respons API selalu:
