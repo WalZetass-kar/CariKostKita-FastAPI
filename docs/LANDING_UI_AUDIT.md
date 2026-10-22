@@ -148,8 +148,13 @@ Ukuran file mockup juga turun 13-20% karena render lebih bersih.
 ## 7. Sisa pekerjaan (bukan cacat visual)
 
 1. `lucide-react` sudah dicabut dari dependencies.
-2. Aset mati sudah dihapus; aset sumber mockup (`mockup.png`, `mockup.jpg`,
-   `kost-room-*.jpg`) sengaja **dipertahankan** karena dipakai generator.
+2. Aset mati sudah dihapus; aset sumber mockup (`mockup-frame.png`,
+   `mockup-frame.jpg`, `kost-room-*.jpg`) sengaja **dipertahankan** karena
+   dipakai generator, tapi dipindahkan ke `Landing Page/assets/` supaya
+   tidak ikut ter-deploy ke produksi. Folder `public/` sekarang hanya
+   berisi berkas yang benar-benar diunduh browser.
 3. `refactor.js` (guard lama yang rusak) diganti
    `scripts/verify_fastapi_contract.mjs` + `npm run verify:contract`.
 4. `npm run render:mockups` merender ulang seluruh mockup.
+5. Seluruh aset gambar besar sekarang WebP — lihat
+   `docs/LANDING_ASSET_OPTIMIZATION.md`.
