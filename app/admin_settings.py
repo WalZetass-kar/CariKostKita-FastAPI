@@ -12,6 +12,7 @@ from fastapi import APIRouter, Depends, HTTPException, Response, status
 
 from app.admin_auth import get_admin_context, get_admin_management_context
 from app.auth import AuthenticatedContext
+from app.brand_color import validate_brand_color
 from app.config import get_settings
 
 logger = logging.getLogger("carikostkita_api.admin_settings")
@@ -549,7 +550,7 @@ def get_current_settings(context: AuthenticatedContext | None = None) -> dict[st
     """Ambil pengaturan platform dari store durable.
 
     Cache per-instance TIDAK boleh dipakai di sini. Vercel menjalankan
-    banyak instance; instance yang长久 warm dapat menyajikan isi lama
+    banyak instance; instance yang sudah warm dapat menyajikan isi lama
     selama berjam-jam walau instance lain sudah menyimpan nilai baru.
     Pembacaan selalu querying baris durable; isi dalam memori hanya
     dipakai sebagai cadangan saat store sedang tidak terjangkau.
@@ -886,6 +887,24 @@ def update_system_settings(
             if k in raw_data:
                 new_settings[primary_key] = raw_data[k]
                 break
+
+    # Warna brand dipakai sebagai latar tombol (teks putih) sekaligus warna
+    # teks aksen. Validasi kontrasnya di server supaya warna yang tidak
+    # aman tidak bisa disimpan lewat request di luar Dashboard Admin.
+    for brand_key in ("brand_color", "brandColor"):
+        if brand_key not in raw_data:
+            continue
+        brand_check = validate_brand_color(raw_data[brand_key])
+        if not brand_check["ok"]:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail={
+                    "detail": brand_check["message"],
+                    "code": brand_check["code"],
+                },
+            )
+        new_settings["brand_color"] = brand_check["hex"]
+        break
 
     # Pass through any additional custom fields
     for k, v in raw_data.items():

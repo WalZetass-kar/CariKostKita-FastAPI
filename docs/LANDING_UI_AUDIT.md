@@ -86,7 +86,7 @@ output build.
   kembali ke mockup bawaan.
 - **Badge hero hilang di mobile**: `.soft-card{display:none}` menghapus
   informasi versi/ukuran. Ditambah baris statis `.hero-badges-static`.
-- **Daftar CMS boleh kosong** → section展示 rongga kosong. Ditambah
+- **Daftar CMS boleh kosong** → section boleh rongga kosong. Ditambah
   `.empty-state` untuk kepercayaan, fitur, langkah pemilik, dan FAQ.
 - **`release_notes` tidak pernah tampil** — field CMS mati. Sekarang
   ditampilkan di section Install.
