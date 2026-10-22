@@ -101,6 +101,10 @@ output build.
   Total ± 9 MB yang tidak pernah dilayani.
 - **Default konten akurat**: `versionName` v1.0.1 → v1.1.1,
   `apkSize` 6.9 MB → 3.3 MB (ukuran APK sebenarnya 3,34 MB).
+  **Koreksi (22 Okt 2026):** perbaikan ini hanya menyentuh
+  `lib/landing-config.ts`, padahal `app/api/settings/route.ts` menimpanya
+  sehingga versi lama tetap tampil di produksi. Tuntasan + guard ada di
+  `docs/APK_RELEASE_LINK_FIX.md`.
 
 ## Verifikasi
 
