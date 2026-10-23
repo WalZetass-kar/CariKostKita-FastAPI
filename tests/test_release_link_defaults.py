@@ -235,3 +235,34 @@ def test_tidak_ada_penyimpanan_pengaturan_kedua() -> None:
     assert not offenders, (
         "kode runtime masih merujuk tabel usang app_settings: " + ", ".join(offenders)
     )
+
+
+def test_route_unduhan_tidak_memakai_alias_apk() -> None:
+    """Route tidak boleh mengganti nama berkas yang diminta.
+
+    Sebelum diperbaiki, ``/releases/CariKostKita-v1.1.2-release.apk`` dilayani
+    dari ``CariKostKita.apk`` yang masih v1.1.1 -- unduhan berlabel v1.1.2
+    berisi biner lama. Route sekarang hanya melayani nama yang persis ada,
+    lalu redirect ke rilis resmi.
+    """
+
+    source = _read(LANDING_RELEASES_ROUTE)
+    assert "public/releases/CariKostKita.apk" not in source
+    assert "public/releases/app-release.apk" not in source
+    assert "Content-Disposition" in source
+    assert "${safeFilename}" in source
+    assert _api_apk_url() in source, "fallback route != default public_apk_url"
+
+
+def test_aset_apk_lokal_hanya_versi_terkini() -> None:
+    """Folder rilis hanya boleh berisi satu APK, yaitu versi Android terkini."""
+
+    releases = REPO_ROOT / "Landing Page" / "public" / "releases"
+    android_name, _ = _android_version()
+    expected = f"CariKostKita-v{android_name}-release.apk"
+
+    apks = sorted(path.name for path in releases.glob("*.apk"))
+    assert apks == [expected], f"aset APK harus {expected!r}, ditemukan: {apks}"
+
+    binary = releases / expected
+    assert binary.stat().st_size > 3_000_000, "APK terlihat terpotong"

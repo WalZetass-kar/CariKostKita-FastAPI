@@ -74,9 +74,13 @@ Urutkan begini agar tidak ada jendela waktu yang menampilkan tautan mati:
    Di dashboard, jalurnya adalah `PATCH /api/admin/settings/system`
    (bukan `/api/admin/settings`).
 6. `pytest tests/test_release_link_defaults.py` harus lulus.
+7. `python scripts/verify_release.py` harus lulus semua. Skrip ini memeriksa
+   aset GitHub (nama, ukuran, `state=uploaded`), hash aset vs APK lokal,
+   `aapt2`, nilai FastAPI, nilai Landing, HTML Landing, dan route unduhan.
 
-Langkah 3, 4, dan 6 dijaga otomatis oleh test tersebut; langkah 5 tidak bisa
-dijaga oleh test karena berada di database.
+Langkah 3, 4, dan 6 dijaga otomatis oleh test; langkah 5 tidak bisa dijaga oleh
+test karena berada di database. Langkah 7 adalah gerbang terakhir yang membaca
+semua lapisan dari produksi.
 
 ## Memperbarui store durable
 
@@ -101,6 +105,20 @@ curl -s -X PATCH https://carikostkitafastapi.vercel.app/api/v1/admin/settings \
 
 Balasan `{"success":true,...}` berarti tersimpan. `revision` naik, dan Landing
 memakai nilai baru pada permintaan berikutnya (tanpa deploy ulang).
+
+## Aset APK di repo
+
+`Landing Page/public/releases/` hanya boleh berisi satu berkas:
+`CariKostKita-v<versi>-release.apk` yang persis sama dengan aset di GitHub
+Release. Route `/releases/[filename]` hanya melayani nama yang persis ada;
+bila tidak ada, ia redirect 307 ke rilis resmi.
+
+Jangan menambah alias seperti `CariKostKita.apk` atau `app-release.apk`.
+Dulu alias inilah yang membuat permintaan
+`/releases/CariKostKita-v1.1.2-release.apk` dilayani biner v1.1.1 dengan nama
+v1.1.2. Aturan ini dijaga oleh
+`test_aset_apk_lokal_hanya_versi_terkini` dan
+`test_route_unduhan_tidak_memakai_alias_apk`.
 
 ## Tabel `app_settings` sudah tidak ada
 
