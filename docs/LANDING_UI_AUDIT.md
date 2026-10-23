@@ -1,5 +1,9 @@
 # Audit UI/UX Landing Page
 
+> **Laporan historis (22 Oktober 2026, v1.1.1).** Angka versi/ukuran di sini
+> adalah kondisi saat audit. Status rilis terkini ada di
+> `docs/SETTINGS_SINGLE_SOURCE.md`.
+
 Tanggal: 22 Oktober 2026
 Objek: `Landing Page/` (Next.js 15, App Router, Tailwind + CSS kustom)
 Metode: inspeksi kode (TSX/TS/CSS), pemeriksaan HTML build, dan probe ke halaman produksi.

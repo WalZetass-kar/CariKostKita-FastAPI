@@ -1,5 +1,9 @@
 # Laporan Redesign Landing Page CariKostKita
 
+> **Laporan historis (22 Oktober 2026, v1.1.1).** Angka versi/ukuran di sini
+> adalah kondisi saat redesign. Status rilis terkini ada di
+> `docs/SETTINGS_SINGLE_SOURCE.md`.
+
 Tanggal: 22 Oktober 2026
 Brief: `redesign-prompt.txt`
 Deploy: `carikostkita-landing` (Vercel) — commit `69b7256`

@@ -137,35 +137,22 @@ Jadi tidak ada tabel kedua yang perlu dibersihkan. Yang ada hanya
 ke nama tabel lain; itu dijaga oleh
 `test_tidak_ada_penyimpanan_pengaturan_kedua`.
 
-### Baris lama yang tidak terpakai
+### Baris lama (sudah dibersihkan)
 
-Tabel `platform_settings` masih menyimpan beberapa baris lama dari awal
-proyek:
+Pada 23 Oktober 2026 baris lama dirapikan lewat PostgREST dengan JWT admin:
 
-| key | isi | Dipakai kode? |
-| --- | --- | --- |
-| `github_repo_url` | `https://github.com/g-423/KosKita` | tidak |
-| `platform_maintenance_mode` | `""` (string kosong) | tidak |
-| `default_city` | `Pekanbaru` | tidak |
+- `github_repo_url` diubah dari `https://github.com/g-423/KosKita` menjadi
+  `https://github.com/WalZetass-kar/CariKostKita`;
+- `platform_maintenance_mode` dan `default_city` dihapus karena tidak dibaca
+  kode runtime mana pun.
 
-Baris-baris itu **tidak memengaruhi rilis** karena tidak dibaca siapa pun,
-tetapi isinya menyesatkan kalau seseorang membuka tabelnya langsung. Kalau
-ingin dirapikan, lakukan lewat SQL Editor Supabase (bukan lewat API, karena
-`set_platform_settings` hanya menulis baris `landing_settings`):
-
-```sql
-UPDATE public.platform_settings
-SET value = 'https://github.com/WalZetass-kar/CariKostKita',
-    updated_at = now()
-WHERE key = 'github_repo_url';
-
-DELETE FROM public.platform_settings
-WHERE key IN ('platform_maintenance_mode', 'default_city')
-  AND (value IS NULL OR value = '');
-```
+Tabel kini berisi lima baris: `app_name`, `contact_whatsapp`,
+`github_repo_url`, `landing_settings`, dan `owner_registration_whatsapp`.
+Hanya `landing_settings` yang dibaca Landing/FastAPI untuk konten rilis;
+baris lain adalah metadata lama yang tidak memengaruhi halaman.
 
 Jangan menghapus baris `landing_settings`; itulah satu-satunya baris yang
-menentukan isi halaman.
+menentukan isi halaman. `set_platform_settings` tetap hanya menulis baris itu.
 
 ## Kenapa dulu rusak
 

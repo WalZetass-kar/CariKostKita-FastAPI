@@ -33,7 +33,10 @@ Status: **OPEN**
   menganggap log Android sudah tercatat sebelum migration diterapkan dan
   insert/read diuji dengan sesi nyata.
 - Proyeksi read-only `users(id,ktp_path,selfie_path,kepemilikan_path)` dan
-  `app_events` diterima tanpa membaca baris. Probe lanjutan memetakan kolom
+  `app_events` diterima tanpa membaca baris. Nama kolom `ktp_path`, `selfie_path`,
+  dan `kepemilikan_path` adalah nama lama; sejak verifikasi berbasis properti,
+  isinya adalah foto tampak depan properti, foto kode lokasi, dan foto kamar.
+  Tidak ada KTP/selfie identitas yang dikumpulkan. Probe lanjutan memetakan kolom
   runtime crash (`user_id bigint`, `error_message`, `stack_trace`,
   `device_info jsonb`, `platform`, `app_version`). Endpoint FastAPI dan migration
   `20261019_crash_reports_fastapi.sql` kini disiapkan; migration dan assertion

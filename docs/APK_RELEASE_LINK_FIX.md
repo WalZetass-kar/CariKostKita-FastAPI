@@ -109,3 +109,30 @@ pytest        : 246 lulus                                         OK
    cukup; data yang sudah tertulis di `platform_settings` harus diperbarui juga.
 3. **Versi hidup di banyak tempat** (`build.gradle`, CMS, tiga berkas config).
    Tanpa guard lintas-repo, selisih seperti ini muncul kembali diam-diam.
+
+## Pembaruan v1.1.2 (Oktober 2026)
+
+Rilis v1.1.2 sempat diklaim sudah terbit, tetapi verifikasi independen
+menunjukkan hal lain:
+
+- API GitHub hanya menampilkan v1.1.1, v1.1.0, dan v1.0.0;
+- URL aset v1.1.2 menjawab **404**;
+- route `/releases/CariKostKita-v1.1.2-release.apk` justru menyajikan APK
+  **v1.1.1** (SHA-256 `5513ed94...`) karena fallback ke `CariKostKita.apk`;
+- folder `public/releases` masih menyimpan tujuh APK lama (~24 MB).
+
+Perbaikan yang dilakukan:
+
+1. Release `v1.1.2` dibuat ulang dengan aset
+   `CariKostKita-v1.1.2-release.apk` (3.502.505 byte, SHA-256
+   `ae49f760f603f8a9138e8339a55b7825ff5a164e7b045135ea9cd68905bbc555`).
+2. `public/releases` hanya berisi APK versi terkini; semua alias lama dihapus.
+3. Route hanya melayani nama berkas yang persis ada. Bila tidak ada, route
+   redirect 307 ke rilis resmi, tidak pernah mengganti nama biner versi lain.
+4. Upload APK tidak lagi menulis alias `CariKostKita.apk`.
+5. `scripts/verify_release.py` memeriksa 23 titik: GitHub Release, ukuran,
+   hash, `aapt2`, FastAPI, Landing API, HTML, dan route unduhan.
+6. CI `.github/workflows/ci.yml` menjalankan seluruh test + guard lintas-repo;
+   job manual `release-verify` menjalankan gerbang rilis.
+
+Status akhir: **23/23 pemeriksaan lulus** dan seluruh repo sinkron.

@@ -1,11 +1,11 @@
 """Test isolation for the FastAPI suite.
 
-The repository ships a real `.env` with production Supabase credentials.
-Pydantic settings give environment variables priority over `.env`, so these
-values are injected before the first `get_settings()` call. The reserved
-`.test` suffix makes the application treat the project as a local fixture
-(`app/config.py` and `app/admin_settings.py` skip real client creation for
-it), so no test can ever reach a live Supabase project or a live database.
+The repository may have a local `.env` with production Supabase credentials
+(not committed). Pydantic settings give environment variables priority over
+`.env`, so these values are injected before the first `get_settings()` call.
+The reserved `.test` suffix makes the application treat the project as a local
+fixture (`app/config.py` and `app/admin_settings.py` skip real client creation
+for it), so no test can ever reach a live Supabase project or a live database.
 """
 
 from __future__ import annotations
