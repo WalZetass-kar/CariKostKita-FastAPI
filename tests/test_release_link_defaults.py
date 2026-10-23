@@ -33,6 +33,7 @@ LANDING_SETTINGS_ROUTE = REPO_ROOT / "Landing Page" / "app" / "api" / "settings"
 LANDING_RELEASES_ROUTE = (
     REPO_ROOT / "Landing Page" / "app" / "releases" / "[filename]" / "route.ts"
 )
+ADMIN_GUE_SEED = REPO_ROOT / "Admin-Gue" / "lib" / "db.js"
 
 OFFICIAL_OWNER = "WalZetass-kar"
 OFFICIAL_REPO = "CariKostKita"
@@ -68,6 +69,7 @@ def _android_version() -> tuple[str, int]:
         LANDING_CONFIG,
         LANDING_SETTINGS_ROUTE,
         LANDING_RELEASES_ROUTE,
+        ADMIN_GUE_SEED,
         REPO_ROOT / "app" / "config.py",
         REPO_ROOT / "app" / "admin_settings.py",
     ],
@@ -135,3 +137,101 @@ def test_route_settings_default_konsisten() -> None:
         r"apkUrl:\s*'" + re.escape(_api_apk_url()) + r"'", source
     ), "default apkUrl route settings tidak menunjuk rilis resmi"
     assert "6.9 MB" not in source, "default apkSize route settings masih basi"
+
+
+def test_seed_admin_gue_sinkron_dengan_rilis() -> None:
+    """Seed dashboard tidak boleh menghidupkan lagi nilai rilis yang basi.
+
+    ``createSeed()`` dipakai saat ``data/db.json`` belum ada -- misalnya pada
+    cold start di Vercel yang menulis ke /tmp. Nilai seed yang basi akan
+    tampil sebagai "Pengaturan Landing Page" sebelum backend dihubungi, dan
+    itulah yang dulu membuat versi rilis terlihat mundur.
+    """
+
+    source = _read(ADMIN_GUE_SEED)
+    android_name, android_code = _android_version()
+    defaults = _get_base_defaults()
+
+    apk = re.search(r'apkUrl:\s*\n?\s*"([^"]+)"', source)
+    version = re.search(r'versionName:\s*"([^"]+)"', source)
+    code = re.search(r"versionCode:\s*(\d+)", source)
+    size = re.search(r'apkSize:\s*"([^"]+)"', source)
+
+    assert apk and apk.group(1) == defaults["apk_url"], (
+        "seed apkUrl tidak sama dengan default API"
+    )
+    assert version and version.group(1) == f"v{android_name}", (
+        "seed versionName tidak sama dengan versi Android"
+    )
+    assert code and int(code.group(1)) == android_code, (
+        "seed versionCode tidak sama dengan build.gradle"
+    )
+    assert size and size.group(1) == defaults["apk_size"], (
+        "seed apkSize tidak sama dengan default API"
+    )
+
+
+def test_ui_admin_gue_bebas_default_rilis_basi() -> None:
+    """Seluruh default di dashboard harus mengikuti rilis terkini.
+
+    Nilai lama sempat tersisa di dua tempat (``LandingPageManagerView`` dan
+    ``SettingsView``) sehingga dashboard menampilkan angka versi yang tidak
+    pernah dirilis. Kalau nilai seperti ``6.9 MB`` atau ``v1.0.1`` kembali
+    masuk, test ini gagal sebelum sampai ke produksi.
+    """
+
+    stale = ("6.9 MB", "v1.0.1", "CariKostKita-v1.0.1.apk", "pra-rilis")
+    offenders: list[str] = []
+
+    for folder in ("lib", "components", "app"):
+        root = REPO_ROOT / "Admin-Gue" / folder
+        if not root.is_dir():
+            continue
+        for path in root.rglob("*"):
+            if path.suffix not in {".js", ".jsx", ".ts", ".tsx"}:
+                continue
+            if any(part in {"node_modules", ".next"} for part in path.parts):
+                continue
+            source = path.read_text(encoding="utf-8", errors="ignore").lower()
+            for token in stale:
+                if token in source:
+                    offenders.append(f"{path.relative_to(REPO_ROOT)} -> {token!r}")
+
+    assert not offenders, "default rilis basi di Admin-Gue:\n" + "\n".join(offenders)
+
+
+def test_tidak_ada_penyimpanan_pengaturan_kedua() -> None:
+    """Hanya ``platform_settings`` yang boleh menjadi penyimpanan pengaturan.
+
+    PostgREST memastikan tabel ``app_settings`` tidak ada (PGRST205), dan
+    seluruh kode runtime hanya memakai ``platform_settings``. Test ini
+    mencegah nama tabel kedua muncul kembali di kode, karena dulu nilai dari
+    dua sumber sempat saling menimpa dan membuat tombol unduh menunjuk rilis
+    yang sudah dihapus.
+    """
+
+    roots = [
+        REPO_ROOT / "app",
+        REPO_ROOT / "Landing Page" / "app",
+        REPO_ROOT / "Landing Page" / "lib",
+        REPO_ROOT / "Admin-Gue" / "app",
+        REPO_ROOT / "Admin-Gue" / "lib",
+        REPO_ROOT / "Admin-Gue" / "components",
+    ]
+    offenders: list[str] = []
+
+    for root in roots:
+        if not root.is_dir():
+            continue
+        for path in root.rglob("*"):
+            if path.suffix not in {".py", ".js", ".jsx", ".ts", ".tsx"}:
+                continue
+            if any(part in {"node_modules", ".next"} for part in path.parts):
+                continue
+            source = path.read_text(encoding="utf-8", errors="ignore")
+            if "app_settings" in source:
+                offenders.append(str(path.relative_to(REPO_ROOT)))
+
+    assert not offenders, (
+        "kode runtime masih merujuk tabel usang app_settings: " + ", ".join(offenders)
+    )
