@@ -42,7 +42,7 @@ jobs:
           pip install -r requirements.txt
 
       - name: Run test suite
-        run: pytest -q
+        run: python -m pytest -q
 
   release-verify:
     name: Verify published release

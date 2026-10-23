@@ -24,6 +24,9 @@ dependencies = [
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-q"
+# Pastikan ``import app`` dan ``import main`` bekerja juga saat pytest
+# dijalankan sebagai console script di CI (bukan ``python -m pytest``).
+pythonpath = ["."]
 
 [tool.vercel]
 entrypoint = "main:app"
