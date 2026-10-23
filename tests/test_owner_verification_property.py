@@ -147,6 +147,21 @@ def test_admin_android_memakai_label_properti() -> None:
     assert "Foto properti" in reasons
     assert "kode verifikasi" in reasons
 
+    adapter = _read(
+        MOBILE
+        / "app"
+        / "src"
+        / "main"
+        / "java"
+        / "com"
+        / "carikostkita"
+        / "ui"
+        / "adapter"
+        / "VerificationAdapter.java"
+    )
+    assert "replaceFirst" in adapter
+    assert "verifikasi-properti" in adapter
+
 
 def test_dashboard_tidak_mewajibkan_nik_atau_foto_identitas() -> None:
     service = _read(ADMIN_GUE / "lib" / "service.js")
