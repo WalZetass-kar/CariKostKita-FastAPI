@@ -136,3 +136,17 @@ Perbaikan yang dilakukan:
    job manual `release-verify` menjalankan gerbang rilis.
 
 Status akhir: **23/23 pemeriksaan lulus** dan seluruh repo sinkron.
+
+## Pembaruan v1.1.3 (Oktober 2026)
+
+Rilis v1.1.3 membawa verifikasi pemilik berbasis properti dan beranda yang
+hanya menampilkan 10 kost terdekat. Aset resmi:
+
+- `CariKostKita-v1.1.3-release.apk` (3.502.729 byte, SHA-256
+  `0800206946888640e230bf31ac355190fc30dd47debc6fee6d7258e72342a031`).
+- Tag `v1.1.3`, `versionCode 5`, `versionName 1.1.3`.
+- APK ditandatangani dengan sertifikat yang sama seperti v1.1.2 agar
+  pembaruan di perangkat yang sudah memasang v1.1.2 tetap kompatibel.
+- `Landing Page/public/releases` hanya berisi APK v1.1.3; APK v1.1.2 dihapus.
+- Gerbang rilis: `python scripts/verify_release.py` harus lulus 23/23
+  setelah baris `landing_settings` di Supabase diperbarui ke v1.1.3.

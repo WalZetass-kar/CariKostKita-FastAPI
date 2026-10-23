@@ -94,12 +94,12 @@ curl -s -X POST https://carikostkitafastapi.vercel.app/api/v1/admin/auth/login \
 curl -s -X PATCH https://carikostkitafastapi.vercel.app/api/v1/admin/settings \
   -H "Authorization: Bearer <token>" -H "Content-Type: application/json" \
   -d '{
-    "version_name": "v1.1.2",
-    "version_code": 4,
+    "version_name": "v1.1.3",
+    "version_code": 5,
     "apk_size": "3.3 MB",
-    "apk_url": "https://github.com/WalZetass-kar/CariKostKita/releases/download/v1.1.2/CariKostKita-v1.1.2-release.apk",
+    "apk_url": "https://github.com/WalZetass-kar/CariKostKita/releases/download/v1.1.3/CariKostKita-v1.1.3-release.apk",
     "github_url": "https://github.com/WalZetass-kar/CariKostKita",
-    "release_notes": "Rilis resmi CariKostKita v1.1.2."
+    "release_notes": "Rilis resmi CariKostKita v1.1.3: verifikasi pemilik berbasis properti tanpa KTP dan beranda 10 kost terdekat."
   }'
 ```
 

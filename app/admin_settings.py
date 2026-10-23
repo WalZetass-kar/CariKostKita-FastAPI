@@ -337,12 +337,12 @@ def _get_base_defaults() -> dict[str, Any]:
         "tagline": "Temukan kost impianmu dengan mudah di Pekanbaru",
         "contact_whatsapp": cfg.public_contact_whatsapp,
         "apk_url": cfg.public_apk_url,
-        "version_name": "v1.1.2",
-        "version_code": 4,
+        "version_name": "v1.1.3",
+        "version_code": 5,
         "release_notes": (
-            "Rilis resmi CariKostKita v1.1.2: beranda menampilkan 10 kost "
-            "terdekat lebih dulu lalu memuat sisanya saat digulir, dan tampilan "
-            "mockup di halaman promosi diperbarui."
+            "Rilis resmi CariKostKita v1.1.3: verifikasi pemilik berbasis "
+            "properti tanpa KTP, dan beranda hanya menampilkan 10 kost terdekat "
+            "dengan tombol Lihat selengkapnya."
         ),
         "support_email": "support@carikostkita.id",
         "contact_phone": "0761-555-0123",
@@ -361,7 +361,7 @@ def _get_base_defaults() -> dict[str, Any]:
         "hero_badge_1": "Lokasi dekat kampus & area strategis",
         "hero_badge_2": "Detail kost & foto kamar lengkap",
         "banner_active": False,
-        "banner_text": "🎉 Promo Rilis Beta: Listing Kost Gratis untuk Pemilik Kost di Pekanbaru!",
+        "banner_text": "Promo Rilis Resmi: Listing Kost Gratis untuk Pemilik Kost di Pekanbaru!",
         "banner_link": "#pemilik",
         "banner_type": "promo",
         "hero_image_url": "",

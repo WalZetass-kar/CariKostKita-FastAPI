@@ -1,7 +1,6 @@
 # Verifikasi Pemilik Berbasis Properti
 
-Status: berlaku sejak Oktober 2026. Perubahan ini masuk ke rilis Android
-berikutnya setelah v1.1.2.
+Status: berlaku sejak rilis Android v1.1.3 (Oktober 2026).
 
 ## Prinsip
 
