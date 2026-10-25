@@ -14,7 +14,11 @@ from main import app
 from app import admin_settings
 from app.admin_auth import get_admin_context, get_admin_management_context
 from app.auth import AuthenticatedContext
-from support import BrokenSettingsStoreDatabase, FakeSettingsStoreDatabase
+from support import (
+    BrokenSettingsStoreDatabase,
+    FakeSettingsStoreDatabase,
+    PayloadTooLargeSettingsStoreDatabase,
+)
 
 
 def _super_admin_context():
@@ -128,6 +132,48 @@ def test_patch_fails_loudly_when_the_durable_store_is_unavailable():
         assert "stack" not in response.text.lower()
         # The removed fallback must never run: no direct table write at all.
         assert database.table_updates == []
+    finally:
+        admin_settings._in_memory_settings.clear()
+        app.dependency_overrides.clear()
+
+
+def test_patch_rejects_oversized_base64_payload_with_actionable_413():
+    """A bloated CMS document must not be misreported as a missing migration."""
+    admin_settings._in_memory_settings.clear()
+    try:
+        database = FakeSettingsStoreDatabase()
+        client = _client_with_rpc_database(database)
+        huge_data_url = "data:image/png;base64," + ("A" * 600_000)
+
+        response = client.patch(
+            "/api/v1/admin/settings", json={"heroImageUrl": huge_data_url}
+        )
+
+        assert response.status_code == 413
+        body = response.json()
+        assert body["code"] == "SETTINGS_PAYLOAD_TOO_LARGE"
+        assert "heroImageUrl" in body["keys"]
+        assert "Base64" in body["detail"]
+        # Preflight rejection: the database must never receive the huge value.
+        assert database.writes == []
+    finally:
+        admin_settings._in_memory_settings.clear()
+        app.dependency_overrides.clear()
+
+
+def test_patch_maps_database_payload_guard_to_413():
+    admin_settings._in_memory_settings.clear()
+    try:
+        client = _client_with_rpc_database(PayloadTooLargeSettingsStoreDatabase())
+
+        response = client.patch(
+            "/api/v1/admin/settings", json={"tagline": "Tagline baru"}
+        )
+
+        assert response.status_code == 413
+        body = response.json()
+        assert body["code"] == "SETTINGS_PAYLOAD_TOO_LARGE"
+        assert "melebihi batas penyimpanan" in body["detail"]
     finally:
         admin_settings._in_memory_settings.clear()
         app.dependency_overrides.clear()

@@ -32,6 +32,7 @@ import sys
 import urllib.error
 import urllib.request
 from pathlib import Path
+from urllib.parse import urljoin
 
 ROOT = Path(__file__).resolve().parent.parent
 GRADLE = ROOT / "CariKostKita mobile app" / "app" / "build.gradle"
@@ -201,14 +202,24 @@ def main() -> int:
             code_match.group(1) if code_match else "tidak terbaca",
         )
 
-    # FastAPI
+    # FastAPI. The public URL may point at the GitHub release or at the
+    # dashboard's object-storage upload; both are valid as long as the binary
+    # downloaded below matches the locally verified APK.
+    published_url = expected_url
     status, body, _ = fetch(FASTAPI + "/api/v1/public/settings")
     if status == 200:
         payload = json.loads(body.decode("utf-8"))
         data = payload.get("data") or payload
         check(data.get("version_name") == f"v{version}", "FastAPI version_name", str(data.get("version_name")))
         check(data.get("version_code") == code, "FastAPI version_code", str(data.get("version_code")))
-        check(data.get("apk_url") == expected_url, "FastAPI apk_url", str(data.get("apk_url")))
+        api_apk_url = str(data.get("apk_url") or "").strip()
+        check(
+            api_apk_url.startswith(("https://", "/")),
+            "FastAPI apk_url dapat dipakai",
+            api_apk_url or "(kosong)",
+        )
+        if api_apk_url:
+            published_url = api_apk_url
     else:
         check(False, "FastAPI public settings", f"HTTP {status}")
 
@@ -219,15 +230,37 @@ def main() -> int:
         data = payload.get("data") or payload
         check(data.get("versionName") == f"v{version}", "Landing versionName", str(data.get("versionName")))
         check(data.get("versionCode") == code, "Landing versionCode", str(data.get("versionCode")))
-        check(data.get("apkUrl") == expected_url, "Landing apkUrl", str(data.get("apkUrl")))
+        check(data.get("apkUrl") == published_url, "Landing apkUrl", str(data.get("apkUrl")))
     else:
         check(False, "Landing /api/settings", f"HTTP {status}")
+
+    # The published APK must be downloadable and byte-identical to the APK
+    # checked locally, regardless of whether it lives on GitHub or Blob.
+    download_url = urljoin(LANDING + "/", published_url)
+    status, remote, final_url = fetch(download_url, accept="application/octet-stream")
+    check(status == 200, "APK publik dapat diunduh", f"HTTP {status}")
+    if status == 200:
+        check(
+            remote[:2] == b"PK",
+            "APK publik berformat APK",
+            final_url.split("?")[0],
+        )
+        check(
+            len(remote) == local_size,
+            "ukuran APK publik == lokal",
+            f"{len(remote):,} byte",
+        )
+        check(
+            sha256_bytes(remote) == local_sha,
+            "hash APK publik == APK lokal",
+            sha256_bytes(remote),
+        )
 
     # Landing HTML
     status, body, _ = fetch(LANDING + "/", accept="text/html")
     if status == 200:
         html = body.decode("utf-8", "replace")
-        check(expected_url in html, "tautan resmi ada di HTML")
+        check(published_url in html, "tautan APK resmi ada di HTML")
         found = [token for token in DEAD_TOKENS if token in html]
         check(not found, "tidak ada token rilis mati", ", ".join(found) or "bersih")
     else:

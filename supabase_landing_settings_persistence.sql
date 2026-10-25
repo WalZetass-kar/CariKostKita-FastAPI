@@ -195,6 +195,8 @@ BEGIN
         RAISE EXCEPTION 'settings payload must be a JSON object' USING ERRCODE = '22023';
     END IF;
     payload := p_settings::text;
+    -- 500 KB hard cap. Images and APKs must be object-storage URLs, never
+    -- Base64 data URLs; FastAPI pre-checks at 480 KB for a clear 413 error.
     IF octet_length(payload) > 500000 THEN
         RAISE EXCEPTION 'settings payload too large' USING ERRCODE = '22023';
     END IF;

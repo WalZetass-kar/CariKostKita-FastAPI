@@ -212,6 +212,67 @@ _NO_STORE_HEADERS = {
     "Expires": "0",
 }
 
+#: The database RPC rejects documents larger than 500 KB. Leave a small
+#: serialization margin and reject before the round-trip so the dashboard gets
+#: an actionable 413 instead of a misleading "apply the migration" 503.
+MAX_SETTINGS_PAYLOAD_BYTES = 480_000
+_SETTINGS_PAYLOAD_DATA_URL_THRESHOLD = 32_768
+_SETTINGS_MIGRATION_FILE = "supabase_landing_settings_persistence.sql"
+
+
+def _measure_settings_payload(payload: dict[str, Any]) -> tuple[int, list[str]]:
+    """Return the serialized UTF-8 size and any large embedded data-URL keys.
+
+    Images and APKs must live in object storage. Base64 data URLs are still
+    detected explicitly so the error can name the offending fields instead of
+    only reporting a generic size limit.
+    """
+
+    serialized = json.dumps(
+        payload, ensure_ascii=False, separators=(",", ":"), default=str
+    )
+    size = len(serialized.encode("utf-8"))
+    embedded: list[str] = []
+
+    def walk(value: Any, path: str) -> None:
+        if isinstance(value, str):
+            if (
+                value.startswith("data:")
+                and len(value.encode("utf-8")) > _SETTINGS_PAYLOAD_DATA_URL_THRESHOLD
+            ):
+                embedded.append(path or "<root>")
+        elif isinstance(value, dict):
+            for child_key, child_value in value.items():
+                child_path = f"{path}.{child_key}" if path else str(child_key)
+                walk(child_value, child_path)
+        elif isinstance(value, list):
+            for index, child_value in enumerate(value):
+                walk(child_value, f"{path}[{index}]")
+
+    walk(payload, "")
+    return size, embedded
+
+
+def _settings_payload_too_large_error(
+    payload_bytes: int, embedded_keys: list[str]
+) -> HTTPException:
+    detail = (
+        "Pengaturan terlalu besar untuk disimpan "
+        f"({payload_bytes / 1024:.0f} KB; batas aman {MAX_SETTINGS_PAYLOAD_BYTES // 1024} KB). "
+        "Jangan menyimpan gambar atau berkas sebagai Base64; unggah melalui tombol "
+        "Upload di Dashboard agar yang disimpan hanya URL penyimpanan objek."
+    )
+    if embedded_keys:
+        detail += " Nilai Base64 ditemukan pada: " + ", ".join(sorted(set(embedded_keys))) + "."
+    return HTTPException(
+        status_code=status.HTTP_413_CONTENT_TOO_LARGE,
+        detail={
+            "detail": detail,
+            "code": "SETTINGS_PAYLOAD_TOO_LARGE",
+            "keys": sorted(set(embedded_keys)),
+        },
+    )
+
 
 def _now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
@@ -923,6 +984,15 @@ def update_system_settings(
     # Internal `_revision`/`_updated_at` keys are stripped from the payload:
     # only the database may mint revisions (global sequence), never clients.
     persist_payload = {k: v for k, v in new_settings.items() if not k.startswith("_")}
+    payload_bytes, embedded_data_keys = _measure_settings_payload(persist_payload)
+    if payload_bytes > MAX_SETTINGS_PAYLOAD_BYTES:
+        logger.warning(
+            "Rejected oversized platform settings payload: %s bytes; embedded=%s",
+            payload_bytes,
+            embedded_data_keys,
+        )
+        raise _settings_payload_too_large_error(payload_bytes, embedded_data_keys)
+
     rpc_revision: int | None = None
     rpc_updated_at: str | None = None
     try:
@@ -938,14 +1008,57 @@ def update_system_settings(
     except Exception as exc:
         logger.warning("Could not persist platform settings via RPC: %s", exc)
         # The edit is NOT durable. Refuse it instead of reporting a success
-        # that would vanish on the next cold start.
+        # that would vanish on the next cold start. Classify the failure so a
+        # 500 KB payload is not reported as a missing migration again.
+        error_code = str(getattr(exc, "code", "") or "")
+        error_text = f"{error_code} {exc}".lower()
+        if error_code == "22023" or "payload too large" in error_text:
+            raise HTTPException(
+                status_code=status.HTTP_413_CONTENT_TOO_LARGE,
+                detail={
+                    "detail": (
+                        "Pengaturan ditolak karena melebihi batas penyimpanan. "
+                        "Hapus gambar/berkas Base64 dan unggah ulang melalui tombol "
+                        "Upload agar hanya URL yang disimpan."
+                    ),
+                    "code": "SETTINGS_PAYLOAD_TOO_LARGE",
+                },
+            ) from exc
+        if (
+            error_code == "42501"
+            or "admin role required" in error_text
+            or "authentication required" in error_text
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail={
+                    "detail": (
+                        "Akun ini tidak memiliki izin untuk menyimpan pengaturan. "
+                        "Gunakan akun Administrator yang aktif."
+                    ),
+                    "code": "SETTINGS_WRITE_FORBIDDEN",
+                },
+            ) from exc
+
+        migration_detail = (
+            "Platform settings could not be stored durably, so the change was "
+            f"not saved. Apply {_SETTINGS_MIGRATION_FILE} and retry."
+        )
+        if (
+            error_code == "PGRST202"
+            or "could not find the function" in error_text
+            or "schema cache" in error_text
+        ):
+            detail = migration_detail
+        else:
+            detail = (
+                "Penyimpanan pengaturan sedang tidak tersedia, sehingga perubahan "
+                "tidak disimpan. Coba lagi beberapa saat lagi."
+            )
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail={
-                "detail": (
-                    "Platform settings could not be stored durably, so the change was "
-                    "not saved. Apply supabase_landing_settings_persistence.sql and retry."
-                ),
+                "detail": detail,
                 "code": "SETTINGS_PERSISTENCE_UNAVAILABLE",
             },
         ) from exc

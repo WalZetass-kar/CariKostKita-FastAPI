@@ -90,6 +90,15 @@ class FakeSettingsStoreDatabase:
         raise RuntimeError(f"unexpected RPC {name}")
 
 
+class PayloadTooLargeSettingsStoreDatabase(FakeSettingsStoreDatabase):
+    """A store that rejects the write with the database's 500 KB guard."""
+
+    def rpc(self, name, params=None):
+        if name == "set_platform_settings":
+            raise RuntimeError("settings payload too large (SQLSTATE 22023)")
+        return super().rpc(name, params)
+
+
 class BrokenSettingsStoreDatabase:
     """A database where the durable settings store is not deployed.
 

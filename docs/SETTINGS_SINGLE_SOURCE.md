@@ -58,8 +58,12 @@ GET   /api/v1/public/settings
 
 Urutkan begini agar tidak ada jendela waktu yang menampilkan tautan mati:
 
-1. Build APK, unggah ke GitHub Release dengan nama
-   `CariKostKita-v<versi>-release.apk`.
+1. Build APK, lalu pilih salah satu jalur distribusi:
+   - unggah ke GitHub Release dengan nama `CariKostKita-v<versi>-release.apk`, atau
+   - unggah langsung dari Dashboard Admin (`Settings → Sistem` atau
+     `Landing Page → Hero & Banner`). Berkas disimpan di Vercel Blob dan
+     `apk_url` otomatis berisi URL publiknya. Batas unggahan dashboard adalah
+     4 MB; untuk APK yang lebih besar gunakan GitHub Release.
 2. `versionCode`/`versionName` di `CariKostKita mobile app/app/build.gradle`.
 3. Default kode:
    - `app/config.py` (`public_apk_url`)
@@ -75,7 +79,7 @@ Urutkan begini agar tidak ada jendela waktu yang menampilkan tautan mati:
    (bukan `/api/admin/settings`).
 6. `pytest tests/test_release_link_defaults.py` harus lulus.
 7. `python scripts/verify_release.py` harus lulus semua. Skrip ini memeriksa
-   aset GitHub (nama, ukuran, `state=uploaded`), hash aset vs APK lokal,
+   aset rilis (GitHub atau URL unggahan dashboard), hash aset vs APK lokal,
    `aapt2`, nilai FastAPI, nilai Landing, HTML Landing, dan route unduhan.
 
 Langkah 3, 4, dan 6 dijaga otomatis oleh test; langkah 5 tidak bisa dijaga oleh
@@ -119,6 +123,23 @@ Dulu alias inilah yang membuat permintaan
 v1.1.2. Aturan ini dijaga oleh
 `test_aset_apk_lokal_hanya_versi_terkini` dan
 `test_route_unduhan_tidak_memakai_alias_apk`.
+
+## Unggahan dashboard (Vercel Blob)
+
+Dashboard Admin mengunggah APK dan gambar ke Vercel Blob, bukan ke disk
+serverless dan bukan sebagai Base64. `platform_settings` hanya menyimpan URL
+pendek hasil unggahan. Ini mencegah error `settings payload too large` yang
+dulu diterjemahkan keliru sebagai 503 "apply migration".
+
+- Store: `carikostkita-releases` (public), terhubung ke proyek Admin.
+- Token server: `BLOB_READ_WRITE_TOKEN` (hanya Production/Preview/Development
+  Vercel; jangan pernah memakai prefix `NEXT_PUBLIC_`).
+- Batas request Vercel 4.5 MB; route membatasi APK/gambar 4 MB.
+- FastAPI menolak payload settings di atas 480 KB dengan HTTP 413 dan
+  `code = SETTINGS_PAYLOAD_TOO_LARGE` sebelum memanggil RPC. RPC tetap punya
+  batas keras 500 KB sebagai pertahanan terakhir.
+- Jika sebuah nilai lama masih berupa `data:image/...`, hapus/ganti dengan URL
+  hasil unggahan. Pesan 413 akan menyebut nama field yang bermasalah.
 
 ## Tabel `app_settings` sudah tidak ada
 
