@@ -130,8 +130,9 @@ Perbaikan yang dilakukan:
 3. Route hanya melayani nama berkas yang persis ada. Bila tidak ada, route
    redirect 307 ke rilis resmi, tidak pernah mengganti nama biner versi lain.
 4. Upload APK tidak lagi menulis alias `CariKostKita.apk`.
-5. `scripts/verify_release.py` memeriksa 23 titik: GitHub Release, ukuran,
-   hash, `aapt2`, FastAPI, Landing API, HTML, dan route unduhan.
+5. `scripts/verify_release.py` (saat insiden ini 23 titik; kini 27 titik)
+   memeriksa GitHub Release, ukuran, hash, `aapt2`, FastAPI, Landing API, HTML,
+   dan route unduhan.
 6. CI `.github/workflows/ci.yml` menjalankan seluruh test + guard lintas-repo;
    job `release-verify` sekarang berjalan otomatis setelah test pada setiap
    push (dengan retry singkat untuk menunggu deploy Vercel) dan tetap bisa
@@ -150,5 +151,7 @@ hanya menampilkan 10 kost terdekat. Aset resmi:
 - APK ditandatangani dengan sertifikat yang sama seperti v1.1.2 agar
   pembaruan di perangkat yang sudah memasang v1.1.2 tetap kompatibel.
 - `Landing Page/public/releases` hanya berisi APK v1.1.3; APK v1.1.2 dihapus.
-- Gerbang rilis: `python scripts/verify_release.py` harus lulus 23/23
+- Dashboard Admin dapat mengunggah APK ke Vercel Blob (maksimal 4 MB) dan
+  menyimpan URL publiknya di `apk_url`; URL GitHub Release tetap didukung.
+- Gerbang rilis: `python scripts/verify_release.py` harus lulus 27/27
   setelah baris `landing_settings` di Supabase diperbarui ke v1.1.3.
