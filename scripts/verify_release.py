@@ -63,9 +63,14 @@ def warn(label: str, detail: str = "") -> None:
 
 
 def fetch(url: str, accept: str = "application/json") -> tuple[int, bytes, str]:
-    request = urllib.request.Request(
-        url, headers={"Accept": accept, "User-Agent": "carikostkita-release-check"}
-    )
+    headers = {"Accept": accept, "User-Agent": "carikostkita-release-check"}
+    # CI passes the ephemeral, read-only GitHub token. Public releases do not
+    # require it, but it keeps the GitHub API checks from hitting the anonymous
+    # rate limit when the gate runs on every push.
+    github_token = (os.environ.get("GITHUB_TOKEN") or "").strip()
+    if github_token and url.startswith("https://api.github.com/"):
+        headers["Authorization"] = f"Bearer {github_token}"
+    request = urllib.request.Request(url, headers=headers)
     try:
         with urllib.request.urlopen(request, timeout=240) as response:
             return response.status, response.read(), response.geturl()

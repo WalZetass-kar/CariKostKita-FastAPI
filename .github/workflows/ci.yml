@@ -46,8 +46,11 @@ jobs:
 
   release-verify:
     name: Verify published release
-    if: github.event_name == 'workflow_dispatch'
+    needs: tests
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
+    env:
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
       - name: Checkout FastAPI repo
         uses: actions/checkout@v4
@@ -63,5 +66,14 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Run release gate
-        run: python scripts/verify_release.py
+      - name: Wait for production deployment, then run release gate
+        run: |
+          for attempt in 1 2 3 4; do
+            echo "Release gate attempt $attempt"
+            if python scripts/verify_release.py; then
+              exit 0
+            fi
+            echo "Production may still be deploying; retrying in 20s..."
+            sleep 20
+          done
+          exit 1

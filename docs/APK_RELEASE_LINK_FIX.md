@@ -133,7 +133,9 @@ Perbaikan yang dilakukan:
 5. `scripts/verify_release.py` memeriksa 23 titik: GitHub Release, ukuran,
    hash, `aapt2`, FastAPI, Landing API, HTML, dan route unduhan.
 6. CI `.github/workflows/ci.yml` menjalankan seluruh test + guard lintas-repo;
-   job manual `release-verify` menjalankan gerbang rilis.
+   job `release-verify` sekarang berjalan otomatis setelah test pada setiap
+   push (dengan retry singkat untuk menunggu deploy Vercel) dan tetap bisa
+   dipicu manual lewat `workflow_dispatch`.
 
 Status akhir: **23/23 pemeriksaan lulus** dan seluruh repo sinkron.
 
