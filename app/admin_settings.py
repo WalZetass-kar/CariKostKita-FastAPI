@@ -398,12 +398,11 @@ def _get_base_defaults() -> dict[str, Any]:
         "tagline": "Temukan kost impianmu dengan mudah di Pekanbaru",
         "contact_whatsapp": cfg.public_contact_whatsapp,
         "apk_url": cfg.public_apk_url,
-        "version_name": "v1.1.3",
-        "version_code": 5,
+        "version_name": "v1.1.4",
+        "version_code": 6,
         "release_notes": (
-            "Rilis resmi CariKostKita v1.1.3: verifikasi pemilik berbasis "
-            "properti tanpa KTP, dan beranda hanya menampilkan 10 kost terdekat "
-            "dengan tombol Lihat selengkapnya."
+            "Rilis resmi CariKostKita v1.1.4: perbaikan ikon aplikasi Android "
+            "tanpa tepi hitam, ikon adaptif cream + logo mark, dan peningkatan aset ikon."
         ),
         "support_email": "support@carikostkita.id",
         "contact_phone": "0761-555-0123",
