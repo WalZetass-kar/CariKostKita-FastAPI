@@ -36,10 +36,17 @@ Merge di `Landing Page/app/api/settings/route.ts`:
 
 ```
 Dashboard Admin-Gue  →  PATCH /api/admin/settings
+  0. pindahkan gambar Base64 lama ke Vercel Blob (bila ada)
   1. teruskan ke FastAPI PATCH /api/v1/admin/settings   (durable, wajib berhasil)
   2. bila berhasil, tulis mirror data/db.json
   3. gabungkan balasan server ke mirror
 ```
+
+Langkah 0 berjalan di server Admin, jadi tab Dashboard yang masih memakai
+bundle lama tetap bisa menyimpan. Nilai `logoUrl`/`logo_url` dan field gambar
+lain yang menunjuk gambar yang sama hanya diunggah sekali, lalu diganti URL
+Blob pendek sebelum diteruskan ke FastAPI. Respons menyertakan
+`inline_images_migrated` agar Dashboard dapat menampilkan field yang dibersihkan.
 
 Bila FastAPI menolak, dashboard menampilkan error dan **tidak** menulis mirror.
 Ini disengaja: lebih baik gagal terang-terangan daripada menyimpan perubahan
@@ -138,8 +145,15 @@ dulu diterjemahkan keliru sebagai 503 "apply migration".
 - FastAPI menolak payload settings di atas 480 KB dengan HTTP 413 dan
   `code = SETTINGS_PAYLOAD_TOO_LARGE` sebelum memanggil RPC. RPC tetap punya
   batas keras 500 KB sebagai pertahanan terakhir.
-- Jika sebuah nilai lama masih berupa `data:image/...`, hapus/ganti dengan URL
-  hasil unggahan. Pesan 413 akan menyebut nama field yang bermasalah.
+- Jika sebuah nilai lama masih berupa `data:image/...`, Dashboard tidak perlu
+  menghapusnya manual. PATCH berikutnya memigrasikannya ke Blob secara
+  otomatis. Bila migrasi gagal, Dashboard menampilkan error yang menyebut field
+  bermasalah dan tidak mengirim Base64 ke FastAPI.
+- Landing Page dirender dinamis (`force-dynamic`, fetch `no-store`). HTML dan
+  tag SEO langsung mengikuti revision terbaru, tanpa menunggu jendela ISR 60
+  detik. Tab Landing yang sudah terbuka juga memeriksa pointer versi setiap 10
+  detik (30 detik saat Realtime aktif) dan refetch saat fokus/visible, walaupun
+  Realtime melaporkan `SUBSCRIBED`.
 
 ## Tabel `app_settings` sudah tidak ada
 
