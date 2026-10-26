@@ -258,7 +258,7 @@ def _settings_payload_too_large_error(
 ) -> HTTPException:
     detail = (
         "Pengaturan terlalu besar untuk disimpan "
-        f"({payload_bytes / 1024:.0f} KB; batas aman {MAX_SETTINGS_PAYLOAD_BYTES // 1024} KB). "
+        f"({payload_bytes / 1000:.0f} KB; batas aman {MAX_SETTINGS_PAYLOAD_BYTES // 1000} KB). "
         "Jangan menyimpan gambar atau berkas sebagai Base64; unggah melalui tombol "
         "Upload di Dashboard agar yang disimpan hanya URL penyimpanan objek."
     )
