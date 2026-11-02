@@ -22,8 +22,8 @@ class Settings(BaseSettings):
     )
     public_apk_url: str = Field(
         default=(
-            "https://github.com/WalZetass-kar/CariKostKita/releases/download/v1.1.4/"
-            "CariKostKita-v1.1.4-release.apk"
+            "https://github.com/WalZetass-kar/CariKostKita/releases/download/v1.2.0/"
+            "CariKostKita-v1.2.0-release.apk"
         ),
         validation_alias="PUBLIC_APK_URL",
     )
@@ -32,7 +32,9 @@ class Settings(BaseSettings):
         validation_alias="APP_URL",
     )
 
-    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+    model_config = SettingsConfigDict(
+        env_file=".env", env_file_encoding="utf-8", extra="ignore", populate_by_name=True
+    )
 
     def require_database_auth(self) -> tuple[str, str]:
         if not self.supabase_db_url or not self.supabase_db_key:
