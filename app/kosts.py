@@ -123,7 +123,7 @@ def _public_query() -> Any:
     return (
         get_database_client()
         .table("kosts")
-        .select(PUBLIC_KOST_COLUMNS + ",rooms(price,room_type,status)")
+        .select(PUBLIC_KOST_COLUMNS + ",rooms(price,room_type,status)", count="exact")
         .eq("verification_status", "APPROVED")
         .neq("status", "TIDAK_AKTIF")
     )
@@ -150,7 +150,7 @@ def list_public_kost(
     hanya_tersedia: bool | None = Query(default=None),
     sort: str | None = Query(default="TERBARU", max_length=20),
     page: int = Query(default=1, ge=1),
-    page_size: int = Query(default=20, ge=1, le=100),
+    page_size: int = Query(default=20, ge=1, le=1000),
 ) -> dict[str, Any]:
     """Return approved, active listings with bounded pagination and advanced filters."""
     query = _public_query()
@@ -189,9 +189,11 @@ def list_public_kost(
     )
 
     start = 0 if needs_client_filtering else (page - 1) * page_size
-    fetch_limit = 200 if needs_client_filtering else page_size
+    fetch_limit = 1000 if needs_client_filtering else page_size
     try:
-        rows = query.range(start, start + fetch_limit).execute().data or []
+        res = query.range(start, start + fetch_limit).execute()
+        rows = res.data or []
+        total_count = getattr(res, "count", None)
     except Exception as exc:
         raise _unavailable() from exc
 
@@ -235,7 +237,12 @@ def list_public_kost(
 
     paginated_start = (page - 1) * page_size if needs_client_filtering else 0
     final_data = enriched_rows[paginated_start : paginated_start + page_size]
-    has_more = len(enriched_rows) > (paginated_start + page_size) if needs_client_filtering else len(rows) > page_size
+    if needs_client_filtering:
+        has_more = len(enriched_rows) > (paginated_start + page_size)
+    elif total_count is not None:
+        has_more = (start + len(final_data)) < total_count
+    else:
+        has_more = len(rows) > page_size
 
     return {
         "data": final_data,
