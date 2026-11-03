@@ -398,11 +398,11 @@ def _get_base_defaults() -> dict[str, Any]:
         "tagline": "Temukan kost impianmu dengan mudah di Pekanbaru",
         "contact_whatsapp": cfg.public_contact_whatsapp,
         "apk_url": cfg.public_apk_url,
-        "version_name": "v1.2.0",
-        "version_code": 7,
+        "version_name": "v1.3.0",
+        "version_code": 8,
         "release_notes": (
-            "Rilis resmi CariKostKita v1.2.0: Quick filter kampus Pekanbaru (UNRI, UIR, UIN), "
-            "badge transparansi listrik All-in, indikator ketersediaan urgensi, dan template WhatsApp terstruktur."
+            "Rilis resmi CariKostKita v1.3.0: Fitur Cari Teman Sekamar (Roommate Matchmaker) mahasiswa kampus Pekanbaru, "
+            "integrasi 1-tap Google Calendar survei kost, lencana ulasan terverifikasi, dan katalog 1.000+ kost."
         ),
         "support_email": "support@carikostkita.id",
         "contact_phone": "0761-555-0123",

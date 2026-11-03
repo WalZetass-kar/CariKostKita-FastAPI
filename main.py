@@ -49,6 +49,7 @@ from app.contacts import router as contacts_router
 from app.user_reports import router as user_reports_router
 from app.surveys import router as surveys_router
 from app.reviews import router as reviews_router
+from app.roommates import router as roommates_router
 from app.owner_verifications import router as owner_verifications_router
 from app.admin_owner_verifications import router as admin_owner_verifications_router
 from app.owner_kosts import router as owner_kosts_router
@@ -83,6 +84,7 @@ app = FastAPI(
         {"name": "profile", "description": "Identitas pengguna dengan token Supabase tervalidasi."},
         {"name": "surveys", "description": "Permintaan survei peserta dengan identitas dan transisi status terikat RLS."},
         {"name": "reviews", "description": "Baca ulasan kost publik dan kirim ulasan setelah survei selesai."},
+        {"name": "roommates", "description": "Fitur pencarian teman sekamar (Roommate Matchmaker) mahasiswa kampus Pekanbaru."},
         {"name": "owner-verification", "description": "Pengajuan verifikasi pemilik dengan user ID dan status ditentukan server."},
         {"name": "owner-kosts", "description": "Status listing kost yang hanya dimiliki pengguna aktif berdasarkan identity bridge dan RLS."},
         {"name": "owner-stats", "description": "Agregat favorit listing pemilik; owner diturunkan dari identity bridge, bukan parameter klien."},
@@ -121,6 +123,7 @@ app.include_router(contacts_router)
 app.include_router(user_reports_router)
 app.include_router(surveys_router)
 app.include_router(reviews_router)
+app.include_router(roommates_router)
 app.include_router(owner_verifications_router)
 app.include_router(admin_owner_verifications_router)
 app.include_router(owner_kosts_router)

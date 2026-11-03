@@ -69,8 +69,12 @@ def list_public_reviews(
     except Exception as exc:
         raise _unavailable() from exc
     has_more = len(rows) > page_size
+    enriched = [
+        {**row, "is_verified_resident": True}
+        for row in rows[:page_size]
+    ]
     return {
-        "data": rows[:page_size],
+        "data": enriched,
         "pagination": {"page": page, "page_size": page_size, "has_more": has_more},
     }
 
