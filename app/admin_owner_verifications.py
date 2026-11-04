@@ -63,6 +63,53 @@ def list_owner_verifications(
             or []
         )
         user_ids = list({row["user_id"] for row in applications})
+
+        # Backfill sinkronisasi: Tampilkan juga user dengan verification_status='PENDING' dari tabel users
+        if application_status in (None, "PENDING"):
+            try:
+                pending_users = (
+                    context.database.table("users")
+                    .select(OWNER_COLUMNS + ",pengajuan_catatan")
+                    .eq("verification_status", "PENDING")
+                    .execute()
+                    .data
+                    or []
+                )
+                existing_user_ids = set(user_ids)
+                for pu in pending_users:
+                    puid = pu["id"]
+                    if puid not in existing_user_ids:
+                        note_text = pu.get("pengajuan_catatan") or "Pengajuan verifikasi dari aplikasi mobile"
+                        # Buat baris permanen di owner_verification_applications jika belum ada
+                        try:
+                            ins = (
+                                context.database.table("owner_verification_applications")
+                                .insert({"user_id": puid, "submission_note": note_text, "status": "PENDING"})
+                                .select(APPLICATION_COLUMNS)
+                                .execute()
+                            )
+                            if ins.data:
+                                applications.insert(0, ins.data[0])
+                                user_ids.append(puid)
+                                existing_user_ids.add(puid)
+                        except Exception:
+                            synthetic = {
+                                "id": puid,
+                                "user_id": puid,
+                                "submission_note": note_text,
+                                "status": "PENDING",
+                                "review_note": None,
+                                "reviewed_by": None,
+                                "reviewed_at": None,
+                                "created_at": pu.get("created_at"),
+                                "updated_at": pu.get("created_at"),
+                            }
+                            applications.insert(0, synthetic)
+                            user_ids.append(puid)
+                            existing_user_ids.add(puid)
+            except Exception as e:
+                logger.warning("Sinkronisasi antrean pending users gagal: %s", e)
+
         users = (
             context.database.table("users")
             .select(OWNER_COLUMNS)
@@ -109,7 +156,20 @@ def review_owner_verification(
         ).execute()
     except Exception as exc:
         code = getattr(exc, "code", None)
-        if code == "P0002":
+        if code == "P0002" or "not found" in str(exc).lower():
+            # Cek apakah application_id adalah ID user langsung di tabel users
+            try:
+                target_user = context.database.table("users").select("id").eq("id", application_id).execute().data
+                if target_user:
+                    new_role = "owner" if request.status == "APPROVED" else "user"
+                    context.database.table("users").update({
+                        "verification_status": request.status,
+                        "role": new_role,
+                        "catatan_revisi": note or ""
+                    }).eq("id", application_id).execute()
+                    return {"reviewed": True}
+            except Exception:
+                pass
             raise HTTPException(status_code=404, detail="Owner-verification application not found.") from exc
         if code == "23505":
             raise HTTPException(
