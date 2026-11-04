@@ -69,7 +69,7 @@ def list_owner_verifications(
             try:
                 pending_users = (
                     context.database.table("users")
-                    .select(OWNER_COLUMNS + ",pengajuan_catatan")
+                    .select(OWNER_COLUMNS)
                     .eq("verification_status", "PENDING")
                     .execute()
                     .data
@@ -79,7 +79,7 @@ def list_owner_verifications(
                 for pu in pending_users:
                     puid = pu["id"]
                     if puid not in existing_user_ids:
-                        note_text = pu.get("pengajuan_catatan") or "Pengajuan verifikasi dari aplikasi mobile"
+                        note_text = "Pengajuan verifikasi dari aplikasi mobile"
                         # Buat baris permanen di owner_verification_applications jika belum ada
                         try:
                             ins = (

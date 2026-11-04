@@ -48,10 +48,14 @@ def submit_owner_verification(
     except Exception as exc:
         code = getattr(exc, "code", None)
         if code == "23505":
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail={"detail": "An owner-verification application is already active.", "code": "APPLICATION_ACTIVE"},
-            ) from exc
+            # Aplikasi sudah ada / sedang PENDING, perbarui catatan pengajuan jika ada
+            try:
+                context.database.table("owner_verification_applications").update({
+                    "submission_note": note,
+                }).eq("user_id", app_user_id).eq("status", "PENDING").execute()
+            except Exception:
+                pass
+            return {"submitted": True}
         if code == "22023":
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
@@ -67,7 +71,6 @@ def submit_owner_verification(
         try:
             context.database.table("users").update({
                 "verification_status": "PENDING",
-                "pengajuan_catatan": note,
             }).eq("id", app_user_id).execute()
             context.database.table("owner_verification_applications").insert({
                 "user_id": app_user_id,
