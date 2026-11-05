@@ -12,7 +12,7 @@ import bcrypt
 import httpx
 import jwt
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from fastapi.responses import JSONResponse, RedirectResponse, Response
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from pydantic import BaseModel, Field
 
 from app.auth import AuthenticatedContext, get_authenticated_context, verify_access_token
@@ -414,12 +414,37 @@ async def google_token(credentials: GoogleToken) -> Response:
 async def authorize_google(
     provider: str = Query(default="google", max_length=32),
     redirect_to: str = Query(default="carikostkita://login-callback", max_length=256),
-) -> RedirectResponse:
-    if provider != "google" or redirect_to != "carikostkita://login-callback":
-        raise HTTPException(status_code=422, detail="Unsupported OAuth redirect.")
-    url, _ = get_settings().require_database_auth()
-    target = f"{url.rstrip('/')}/auth/v1/authorize?{urlencode({'provider': provider, 'redirect_to': redirect_to})}"
-    return RedirectResponse(url=target, status_code=307)
+) -> Response:
+    html_content = """<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <title>Login Google - CariKostKita</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; display: grid; place-items: center; min-height: 85vh; margin: 0; background: #F8F6F0; color: #1E1E1E; padding: 20px; }
+    .card { background: #fff; border: 1px solid #E5E0D4; border-radius: 16px; padding: 32px 24px; max-width: 420px; text-align: center; box-shadow: 0 4px 20px rgba(0,0,0,0.06); }
+    .logo { font-size: 24px; font-weight: 800; color: #6D0808; margin-bottom: 8px; }
+    .desc { font-size: 14px; color: #666; line-height: 1.5; margin-bottom: 24px; }
+    .btn { display: block; background: #6D0808; color: #fff; text-decoration: none; padding: 12px 20px; border-radius: 8px; font-weight: 700; margin-bottom: 12px; }
+    .info { font-size: 12px; color: #888; background: #fdf8f0; border: 1px dashed #d6b88d; padding: 10px; border-radius: 8px; text-align: left; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="logo">CariKostKita</div>
+    <h3 style="margin-top:0;">Autentikasi Akun</h3>
+    <p class="desc">Aplikasi kini menggunakan server mandiri VPS. Untuk masuk ke akun CariKostKita, silakan gunakan <strong>Email & Password</strong> langsung di aplikasi.</p>
+    <a href="carikostkita://login" class="btn">Kembali ke Aplikasi</a>
+    <div class="info">
+      <strong>Catatan Pengaturan Google:</strong><br>
+      Untuk mengaktifkan tombol Google Sign-In SDK, daftarkan SHA-1 aplikasi di Google Cloud Console:<br>
+      <code>bd:0e:a6:d8:98:d2:29:16:94:f7:d8:06:58:3d:73:43:11:38:54:a8</code>
+    </div>
+  </div>
+</body>
+</html>"""
+    return HTMLResponse(content=html_content)
 
 
 @router.post("/recover")
