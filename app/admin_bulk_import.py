@@ -1145,11 +1145,30 @@ def commit_bulk_import(
         if thumb and thumb not in img_urls:
             img_urls = [thumb] + [u for u in img_urls if u != thumb]
 
-        # Prepare database row payload
+        # Resolve valid owner_id
+        resolved_owner_id = 1
+        if admin_id and str(admin_id).isdigit() and int(admin_id) > 0:
+            resolved_owner_id = int(admin_id)
+        email_pemilik = str(row.get("email_pemilik") or "").strip().lower()
+        if email_pemilik:
+            try:
+                owner_match = (
+                    context.database.table("users")
+                    .select("id")
+                    .eq("email", email_pemilik)
+                    .limit(1)
+                    .execute()
+                    .data
+                )
+                if owner_match and owner_match[0].get("id"):
+                    resolved_owner_id = int(owner_match[0]["id"])
+            except Exception:
+                pass
+
+        # Prepare database row payload - exact match for PostgreSQL public.kosts columns
         kost_payload = {
-            "name": row.get("nama_kost"),
-            "nama_kost": row.get("nama_kost"),
-            "address": row.get("alamat"),
+            "name": row.get("nama_kost") or "",
+            "address": row.get("alamat") or "",
             "province": row.get("provinsi") or "Riau",
             "city": row.get("kota") or "Kota Pekanbaru",
             "district": row.get("kecamatan") or "Tampan / Binawidya",
@@ -1157,21 +1176,27 @@ def commit_bulk_import(
             "description": row.get("deskripsi") or "",
             "gender_type": row.get("tipe_kost") or "CAMPUR",
             "no_whatsapp": row.get("no_whatsapp") or "",
-            "total_kamar": row.get("total_kamar") or 1,
-            "kamar_tersedia": row.get("kamar_tersedia") or 0,
+            "total_kamar": int(row.get("total_kamar") or 1),
+            "kamar_tersedia": int(row.get("kamar_tersedia") or 0),
             "facilities": row.get("facilities") or [],
             "status": row.get("status") or "TERSEDIA",
-            "verification_status": "PENDING",  # Awaiting admin moderation
+            "verification_status": "APPROVED",
             "price_min": min_price,
             "price_max": max_price,
             "thumbnail_url": thumb,
             "image_urls": img_urls,
-            "owner_id": admin_id,  # Admin acting as initial importer/custodian
+            "owner_id": resolved_owner_id,
         }
-        if row.get("latitude") is not None:
-            kost_payload["latitude"] = row.get("latitude")
-        if row.get("longitude") is not None:
-            kost_payload["longitude"] = row.get("longitude")
+        if row.get("latitude") is not None and str(row.get("latitude")).strip() != "":
+            try:
+                kost_payload["latitude"] = float(str(row.get("latitude")).strip())
+            except Exception:
+                pass
+        if row.get("longitude") is not None and str(row.get("longitude")).strip() != "":
+            try:
+                kost_payload["longitude"] = float(str(row.get("longitude")).strip())
+            except Exception:
+                pass
 
         try:
             if is_dup and duplicate_action == "update":
