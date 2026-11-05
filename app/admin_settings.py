@@ -804,7 +804,7 @@ def read_public_ads(response: Response) -> dict[str, Any]:
             client = create_client(cfg.supabase_db_url, cfg.supabase_db_key)
             res = (
                 client.table("advertisements")
-                .select("id,title,image_url,target_url,start_date,end_date")
+                .select("id,title,description,image_url,target_url,ad_type,position,platform,start_date,end_date")
                 .eq("is_active", True)
                 .limit(5)
                 .execute()
