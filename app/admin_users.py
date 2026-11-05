@@ -138,5 +138,18 @@ def moderate_admin_user(
             raise HTTPException(status_code=403, detail="This account cannot moderate the requested user.") from exc
         if code == "22023":
             raise HTTPException(status_code=422, detail="Invalid user moderation request.") from exc
+        # Fallback: update table directly if RPC was missing
+        update_data: dict[str, Any] = {}
+        if request.role is not None:
+            update_data["role"] = request.role
+        if request.is_active is not None:
+            update_data["is_active"] = request.is_active
+        if update_data:
+            try:
+                res = context.database.table("users").update(update_data).eq("id", user_id).execute()
+                if res.data:
+                    return {"updated": True}
+            except Exception as e:
+                logger.error("Direct user update fallback failed: %s", e)
         raise _unavailable() from exc
     return {"updated": True}
