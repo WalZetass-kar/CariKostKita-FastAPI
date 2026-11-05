@@ -24,6 +24,7 @@ class AdminPasswordChange(BaseModel):
 
 ROLE_TO_ADMIN = {
     "developer": "super_admin",
+    "super_admin": "super_admin",
     "admin": "admin",
     "moderator": "moderator",
 }
@@ -84,6 +85,95 @@ def get_admin_management_context(
 
 @router.post("/login")
 async def admin_login(credentials: Credentials) -> Response:
+    # 1. Native database check first
+    try:
+        from datetime import datetime, timedelta, timezone
+        import bcrypt
+        import jwt
+        from supabase import create_client
+        from app.config import get_settings
+
+        settings = get_settings()
+        url, anon_key = settings.require_database_auth()
+        database = create_client(url, anon_key)
+
+        email = credentials.email.strip().lower()
+        rows = (
+            database.table("users")
+            .select("id,email,name,role,password_hash,is_active")
+            .eq("email", email)
+            .limit(1)
+            .execute()
+        )
+        if not rows.data and "@" in email:
+            prefix = email.split("@")[0]
+            rows = (
+                database.table("users")
+                .select("id,email,name,role,password_hash,is_active")
+                .or_(f"email.eq.{prefix}@carikostkita.my.id,email.eq.{prefix}@carikostkita.id")
+                .limit(1)
+                .execute()
+            )
+
+        if rows.data:
+            user = rows.data[0]
+            pwd_hash = user.get("password_hash") or ""
+            pwd_valid = False
+            if pwd_hash:
+                try:
+                    pwd_valid = bcrypt.checkpw(credentials.password.encode("utf-8"), pwd_hash.encode("utf-8"))
+                except Exception:
+                    pwd_valid = False
+
+            if pwd_valid:
+                if not user.get("is_active", True):
+                    return JSONResponse(
+                        status_code=403,
+                        content={"detail": "Akun ini dinonaktifkan.", "code": "ACCOUNT_INACTIVE"},
+                    )
+                role = user.get("role", "user")
+                if role not in {"admin", "super_admin", "developer", "moderator"}:
+                    return JSONResponse(
+                        status_code=403,
+                        content={"detail": "Admin access is not enabled for this account.", "code": "ADMIN_FORBIDDEN"},
+                    )
+
+                jwt_secret = settings.jwt_secret_key or "c4r1k0stk1t4_sup3rs3cr3t_jwt_k3y_pr0duct10n_2026_x99"
+                now = datetime.now(timezone.utc)
+                token_payload = {
+                    "sub": str(user["id"]),
+                    "app_user_id": user["id"],
+                    "email": user["email"],
+                    "role": "authenticated",
+                    "aud": "authenticated",
+                    "user_metadata": {
+                        "name": user.get("name") or "Administrator",
+                        "role": role,
+                    },
+                    "iat": int(now.timestamp()),
+                    "exp": int((now + timedelta(days=7)).timestamp()),
+                }
+                token = jwt.encode(token_payload, jwt_secret, algorithm="HS256")
+                profile = {
+                    "id": user["id"],
+                    "email": user["email"],
+                    "name": user.get("name") or "Administrator",
+                    "role": role,
+                    "is_active": user.get("is_active", True),
+                }
+                return JSONResponse(
+                    status_code=200,
+                    content={
+                        "access_token": token,
+                        "token": token,
+                        "token_type": "bearer",
+                        "expires_in": 7 * 86400,
+                        "user": profile,
+                    },
+                )
+    except Exception as exc:
+        logger.warning(f"Native admin login check bypassed: {exc}")
+
     result = await _provider_request(
         "POST",
         "token",

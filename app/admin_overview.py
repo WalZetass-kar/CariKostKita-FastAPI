@@ -36,6 +36,54 @@ def _unavailable() -> HTTPException:
     )
 
 
+def _pending_owner_count_fallback(context: AuthenticatedContext) -> int:
+    """Count distinct pending owner applicants across applications and users when role='owner' count is 0."""
+    pending_ids: set[Any] = set()
+    try:
+        apps = (
+            context.database.table("owner_verification_applications")
+            .select("user_id")
+            .eq("status", "PENDING")
+            .execute()
+            .data
+            or []
+        )
+        for row in apps:
+            if row.get("user_id") is not None:
+                pending_ids.add(row["user_id"])
+    except Exception:
+        pass
+    try:
+        verif_users = (
+            context.database.table("users")
+            .select("id")
+            .eq("verification_status", "PENDING")
+            .execute()
+            .data
+            or []
+        )
+        for row in verif_users:
+            if row.get("id") is not None:
+                pending_ids.add(row["id"])
+    except Exception:
+        pass
+    try:
+        status_users = (
+            context.database.table("users")
+            .select("id")
+            .eq("status", "pending_owner")
+            .execute()
+            .data
+            or []
+        )
+        for row in status_users:
+            if row.get("id") is not None:
+                pending_ids.add(row["id"])
+    except Exception:
+        pass
+    return len(pending_ids)
+
+
 @router.get("")
 async def read_admin_overview(
     context: AuthenticatedContext = Depends(get_admin_management_context),
@@ -60,11 +108,14 @@ async def read_admin_overview(
             asyncio.to_thread(_count, context, "reports"),
             asyncio.to_thread(_count, context, "reports", status="BARU"),
         )
+        pending_owners = results[2]
+        if pending_owners == 0 and hasattr(context.database, "rpc"):
+            pending_owners = await asyncio.to_thread(_pending_owner_count_fallback, context)
         data = {
             "users": {
                 "total": results[0],
                 "active": results[1],
-                "owner_verification_pending": results[2],
+                "owner_verification_pending": pending_owners,
             },
             "kosts": {
                 "total": results[3],

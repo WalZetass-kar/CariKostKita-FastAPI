@@ -7,7 +7,7 @@ import time
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.admin_auth import get_admin_context, get_admin_management_context
 from app.activity_logs import record_activity
@@ -45,6 +45,26 @@ class AdminKostStatusUpdate(BaseModel):
     status: Literal["TERSEDIA", "PENUH"] | None = None
     verification_status: Literal["PENDING", "APPROVED", "REJECTED", "REVISION_REQUIRED"] | None = None
     reason: str | None = None
+
+
+class AdminKostCreate(BaseModel):
+    name: str = Field(min_length=2, max_length=150)
+    owner_id: int
+    address: str = Field(default="")
+    description: str = Field(default="")
+    no_whatsapp: str | None = None
+    gender_type: str = Field(default="CAMPUR")
+    price_min: float | int = Field(default=0)
+    price_max: float | int = Field(default=0)
+    total_kamar: int = Field(default=1)
+    kamar_tersedia: int = Field(default=1)
+    facilities: list[str] = Field(default_factory=list)
+    image_urls: list[str] = Field(default_factory=list)
+    thumbnail_url: str | None = None
+    city: str | None = "Pekanbaru"
+    province: str | None = "Riau"
+    status: str = "TERSEDIA"
+    verification_status: str = "APPROVED"
 
 
 def _unavailable() -> HTTPException:
@@ -85,6 +105,39 @@ def list_admin_kosts(
         "data": enriched_rows,
         "pagination": {"page": page, "page_size": page_size, "has_more": has_more},
     }
+
+
+@router.post("", status_code=status.HTTP_201_CREATED)
+def create_admin_kost(
+    payload: AdminKostCreate,
+    context: AuthenticatedContext = Depends(get_admin_context),
+) -> dict[str, Any]:
+    """Create a new kost listing in PostgreSQL."""
+    data = payload.model_dump()
+    if not data.get("thumbnail_url") and data.get("image_urls"):
+        data["thumbnail_url"] = data["image_urls"][0]
+    if data.get("price_max", 0) <= 0:
+        data["price_max"] = data.get("price_min", 0)
+
+    try:
+        res = context.database.table("kosts").insert(data).execute()
+        created = res.data[0] if res.data else None
+        if created and data.get("price_min", 0) > 0:
+            room_payload = {
+                "kost_id": created["id"],
+                "name": "Kamar Standar",
+                "room_type": "STANDAR",
+                "price": data["price_min"],
+                "status": "TERSEDIA",
+            }
+            try:
+                context.database.table("rooms").insert(room_payload).execute()
+            except Exception as e:
+                logger.warning("Auto create standard room: %s", e)
+        return {"data": _enrich_kost(created) if created else None}
+    except Exception as exc:
+        logger.error("Failed to create kost: %s", exc)
+        raise _unavailable() from exc
 
 
 @router.get("/{kost_id}")

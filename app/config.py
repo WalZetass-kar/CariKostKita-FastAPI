@@ -31,6 +31,10 @@ class Settings(BaseSettings):
         default="https://carikostkitafastapi.vercel.app",
         validation_alias="APP_URL",
     )
+    jwt_secret_key: str | None = Field(
+        default=None,
+        validation_alias=AliasChoices("JWT_SECRET_KEY", "JWT_SECRET", "PGRST_JWT_SECRET"),
+    )
 
     model_config = SettingsConfigDict(
         env_file=".env", env_file_encoding="utf-8", extra="ignore", populate_by_name=True

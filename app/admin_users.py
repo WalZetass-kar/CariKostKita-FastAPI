@@ -57,6 +57,23 @@ def list_admin_users(
     start = (page - 1) * page_size
     try:
         rows = query.order("created_at", desc=True).range(start, start + page_size).execute().data or []
+        if verification_status == "PENDING" and not rows and hasattr(context.database, "rpc"):
+            try:
+                pending_rows = (
+                    context.database.table("users")
+                    .select(ADMIN_USER_COLUMNS)
+                    .eq("status", "pending_owner")
+                    .order("created_at", desc=True)
+                    .range(start, start + page_size)
+                    .execute()
+                    .data
+                    or []
+                )
+                for pr in pending_rows:
+                    pr["verification_status"] = "PENDING"
+                rows = pending_rows
+            except Exception:
+                pass
     except Exception as exc:
         raise _unavailable() from exc
     has_more = len(rows) > page_size

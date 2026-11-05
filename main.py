@@ -9,7 +9,7 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi import Depends, FastAPI, HTTPException, Request, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 
@@ -169,7 +169,7 @@ async def public_landing_cors(request: Request, call_next: Any) -> Response:
     """
     path = request.url.path
     is_public = (
-        path in {"/settings", "/latest-release", "/health"}
+        path in {"/settings", "/latest-release", "/health", "/ready"}
         or path.startswith("/api/v1/public")
     )
     if not is_public:
@@ -195,6 +195,25 @@ async def public_landing_cors(request: Request, call_next: Any) -> Response:
 async def health() -> dict[str, Any]:
     """Public liveness probe without database, storage, or configuration detail."""
     return {"status": "ok", "service": "carikostkita-api"}
+
+
+@app.get("/ready", tags=["health"])
+async def ready() -> dict[str, Any]:
+    """Readiness probe distinguishing application health from database connectivity."""
+    try:
+        from app.supabase_client import get_database_client
+
+        client = get_database_client()
+        # Verify database connection without exposing internal table details
+        if hasattr(client, "table"):
+            client.table("kosts").select("id").limit(1).execute()
+        return {"status": "ready", "database": "connected"}
+    except Exception as exc:
+        logger.warning("Readiness probe database connection check failed: %s", exc)
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail={"status": "unavailable", "detail": "Database connection is not ready"},
+        )
 
 
 @app.get("/settings", tags=["public"])

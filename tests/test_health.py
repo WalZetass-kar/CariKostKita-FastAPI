@@ -42,6 +42,37 @@ def test_health_is_public_and_safe() -> None:
     assert response.json() == {"status": "ok", "service": "carikostkita-api"}
 
 
+def test_ready_endpoint_distinguishes_db_status(monkeypatch: pytest.MonkeyPatch) -> None:
+    client = TestClient(app)
+
+    class DummyTable:
+        def select(self, *args, **kwargs):
+            return self
+        def limit(self, *args, **kwargs):
+            return self
+        def execute(self):
+            return {"data": []}
+
+    class DummyClient:
+        def table(self, name):
+            return DummyTable()
+
+    # Success case
+    monkeypatch.setattr("app.supabase_client.get_database_client", lambda: DummyClient())
+    response = client.get("/ready")
+    assert response.status_code == 200
+    assert response.json() == {"status": "ready", "database": "connected"}
+
+    # Failure case
+    def fail_client():
+        raise RuntimeError("DB unreachable")
+
+    monkeypatch.setattr("app.supabase_client.get_database_client", fail_client)
+    fail_res = client.get("/ready")
+    assert fail_res.status_code == 503
+    assert fail_res.json()["detail"]["status"] == "unavailable"
+
+
 def test_landing_page_public_configuration_contract() -> None:
     client = TestClient(app)
 
@@ -2555,12 +2586,13 @@ def test_openapi_exposes_explicit_admin_auth_routes_only() -> None:
     assert paths["/api/v1/admin/owner-verifications/{application_id}"].keys() == {"patch"}
     assert paths["/api/v1/favorites/{kost_id}"].keys() == {"get", "post", "delete"}
     assert paths["/api/v1/favorites/availability"].keys() == {"get"}
-    assert paths["/api/v1/admin/kosts"].keys() == {"get"}
+    assert paths["/api/v1/admin/kosts"].keys() == {"get", "post"}
     assert paths["/api/v1/admin/kosts/{kost_id}"].keys() == {"get", "delete"}
     assert paths["/api/v1/admin/users"].keys() == {"get"}
     assert paths["/api/v1/admin/users/{user_id}"].keys() == {"get", "patch"}
     assert paths["/api/v1/admin/overview"].keys() == {"get"}
-    assert paths["/api/v1/admin/ads"].keys() == {"get"}
+    assert paths["/api/v1/admin/ads"].keys() == {"get", "post"}
+    assert paths["/api/v1/admin/ads/{ad_id}"].keys() == {"patch", "delete"}
     assert paths["/api/v1/chats"].keys() == {"get", "post"}
     assert paths["/api/v1/chats/{chat_id}"].keys() == {"get"}
     assert paths["/api/v1/chats/{chat_id}/messages"].keys() == {"get", "post"}
@@ -2581,3 +2613,121 @@ def test_openapi_exposes_explicit_admin_auth_routes_only() -> None:
     assert paths["/api/v1/surveys/eligibility/{kost_id}"].keys() == {"get"}
     assert paths["/api/v1/surveys/{survey_id}"].keys() == {"patch"}
     assert paths["/api/v1/reviews/{kost_id}"].keys() == {"get", "put"}
+
+
+def test_owner_verification_unverified_default_persists_and_syncs_to_admin_and_profile() -> None:
+    class DuplicateError(Exception):
+        code = "23505"
+
+    class NotFoundError(Exception):
+        code = "P0002"
+
+    user_row = {
+        "id": 101,
+        "email": "pemilik.baru@example.test",
+        "name": "Pemilik Baru",
+        "role": "user",
+        "no_hp": "+6281234567890",
+        "phone": None,
+        "avatar_url": None,
+        "bio": None,
+        "is_active": True,
+        "verification_status": "unverified",
+        "catatan_revisi": None,
+        "status": "active",
+        "pengajuan_at": None,
+        "ktp_path": None,
+        "auth_provider": "EMAIL",
+        "created_at": "2026-11-04T00:00:00Z",
+    }
+
+    class Query:
+        def __init__(self, table):
+            self.table = table
+            self.filters = {}
+            self.pending_update = None
+
+        def select(self, _columns):
+            return self
+
+        def eq(self, column, value):
+            self.filters[column] = value
+            return self
+
+        def in_(self, column, values):
+            self.filters[column] = list(values)
+            return self
+
+        def order(self, *_args, **_kwargs):
+            return self
+
+        def range(self, *_args):
+            return self
+
+        def limit(self, *_args):
+            return self
+
+        def update(self, payload):
+            self.pending_update = payload
+            return self
+
+        def execute(self):
+            if self.table == "owner_verification_applications":
+                return type("Result", (), {"data": []})()
+            if self.pending_update is not None:
+                user_row.update(self.pending_update)
+                return type("Result", (), {"data": [dict(user_row)]})()
+            if "verification_status" in self.filters and user_row["verification_status"] != self.filters["verification_status"]:
+                return type("Result", (), {"data": []})()
+            if "status" in self.filters and user_row["status"] != self.filters["status"]:
+                return type("Result", (), {"data": []})()
+            return type("Result", (), {"data": [dict(user_row)]})()
+
+    class Database:
+        def rpc(self, name, _params=None):
+            if name == "submit_owner_verification_application":
+                return type("Rpc", (), {"execute": lambda _self: (_ for _ in ()).throw(DuplicateError())})()
+            if name == "review_owner_verification_application":
+                return type("Rpc", (), {"execute": lambda _self: (_ for _ in ()).throw(NotFoundError())})()
+            raise AssertionError(f"unexpected rpc {name}")
+
+        def table(self, name):
+            return Query(name)
+
+    applicant_ctx = AuthenticatedContext(user={"id": "auth-101"}, database=Database(), app_user_id=101)
+    admin_ctx = AuthenticatedContext(user={"id": "auth-admin"}, database=Database(), app_user_id=900)
+
+    note = "[verifikasi-properti] Kode: CKK-9999 | Nama Kost: Kost Harmoni | Alamat: Jl. Merdeka No. 1 | WA: +6281234567890"
+    submit_res = owner_verification_routes.submit_owner_verification(
+        owner_verification_routes.OwnerVerificationSubmission(submission_note=note),
+        applicant_ctx,
+    )
+    assert submit_res == {"submitted": True}
+    assert user_row["status"] == "pending_owner"
+    assert user_row["ktp_path"] == note
+
+    profile_res = profile_routes.read_my_profile(applicant_ctx)
+    assert profile_res["data"]["verification_status"] == "PENDING"
+
+    queue_res = admin_owner_verification_routes.list_owner_verifications(admin_ctx, "PENDING", 1, 20)
+    assert len(queue_res["data"]) == 1
+    assert queue_res["data"][0]["id"] == 101
+    assert queue_res["data"][0]["submission_note"] == note
+    assert queue_res["data"][0]["owner"]["verification_status"] == "PENDING"
+
+    reject_res = admin_owner_verification_routes.review_owner_verification(
+        admin_owner_verification_routes.OwnerVerificationReview(
+            status="REJECTED", review_note="Foto kode verifikasi belum terlihat jelas"
+        ),
+        101,
+        admin_ctx,
+    )
+    assert reject_res == {"reviewed": True}
+    assert user_row["verification_status"] == "REJECTED"
+    assert user_row["role"] == "user"
+    assert user_row["catatan_revisi"] == "Foto kode verifikasi belum terlihat jelas"
+
+    profile_after_reject = profile_routes.read_my_profile(applicant_ctx)
+    assert profile_after_reject["data"]["verification_status"] == "REJECTED"
+    assert profile_after_reject["data"]["role"] == "user"
+    assert profile_after_reject["data"]["catatan_revisi"] == "Foto kode verifikasi belum terlihat jelas"

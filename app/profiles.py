@@ -15,7 +15,7 @@ router = APIRouter(prefix="/api/v1/me/profile", tags=["profile"])
 
 PROFILE_COLUMNS = (
     "id,email,name,role,no_hp,phone,avatar_url,bio,is_active,"
-    "verification_status,catatan_revisi,auth_provider,created_at"
+    "verification_status,catatan_revisi,status,pengajuan_at,ktp_path,auth_provider,created_at"
 )
 
 
@@ -30,6 +30,25 @@ class ProfileUpdate(BaseModel):
     avatar_url: str | None = Field(default=None, max_length=2048)
 
 
+def _normalize_verification_status(row: dict[str, Any]) -> str | None:
+    """Resolve consistent verification_status across RPC and user-row pending submissions."""
+    raw_verif = row.get("verification_status")
+    raw_status = row.get("status")
+    if raw_status == "pending_owner":
+        return "PENDING"
+    if raw_verif in ("PENDING", "APPROVED", "REJECTED", "REVISION_REQUIRED"):
+        return str(raw_verif)
+    if raw_status == "rejected_owner":
+        return "REJECTED"
+    if raw_status == "revision_owner":
+        return "REVISION_REQUIRED"
+    if raw_status == "approved_owner" or row.get("role") == "owner":
+        return "APPROVED"
+    if raw_verif in (None, "", "NONE", "unverified"):
+        return None
+    return str(raw_verif)
+
+
 def _profile(row: dict[str, Any]) -> dict[str, Any]:
     """Map verified database columns to the Android-facing stable profile shape."""
 
@@ -42,7 +61,7 @@ def _profile(row: dict[str, Any]) -> dict[str, Any]:
         "avatar_url": row.get("avatar_url"),
         "bio": row.get("bio"),
         "is_active": row.get("is_active"),
-        "verification_status": row.get("verification_status"),
+        "verification_status": _normalize_verification_status(row),
         "catatan_revisi": row.get("catatan_revisi"),
         "auth_provider": row.get("auth_provider"),
         "created_at": row.get("created_at"),
