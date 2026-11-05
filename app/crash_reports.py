@@ -64,3 +64,28 @@ def submit_crash_report(
     except Exception as exc:
         raise _unavailable() from exc
     return {"success": True}
+
+
+public_router = APIRouter(prefix="/api/v1/public/crash-reports", tags=["crash-reports"])
+
+
+@public_router.post("", status_code=status.HTTP_202_ACCEPTED)
+def submit_public_crash_report(report: CrashReportInput) -> dict[str, Any]:
+    """Store an unauthenticated crash report from devices before login or during startup."""
+    from supabase import create_client
+    from app.config import get_settings
+    settings = get_settings()
+    url, anon_key = settings.require_database_auth()
+    db = create_client(url, anon_key)
+    payload = {
+        "app_version": report.app_version,
+        "platform": report.platform,
+        "error_message": report.error_message,
+        "stack_trace": report.stack_trace,
+        "device_info": report.device_info,
+    }
+    try:
+        db.table("crash_reports").insert(payload).execute()
+    except Exception as exc:
+        raise _unavailable() from exc
+    return {"success": True}

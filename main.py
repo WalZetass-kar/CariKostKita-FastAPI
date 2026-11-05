@@ -18,7 +18,7 @@ from app.auth_routes import router as auth_router
 from app.activity_logs import admin_router as admin_activity_logs_router
 from app.activity_logs import me_router as my_activity_logs_router
 from app.analytics import router as analytics_router
-from app.crash_reports import router as crash_reports_router
+from app.crash_reports import router as crash_reports_router, public_router as public_crash_reports_router
 from app.admin_auth import router as admin_auth_router
 from app.admin_analytics import router as admin_analytics_router
 from app.admin_kosts import router as admin_kosts_router
@@ -105,6 +105,7 @@ app.include_router(my_activity_logs_router)
 app.include_router(admin_activity_logs_router)
 app.include_router(analytics_router)
 app.include_router(crash_reports_router)
+app.include_router(public_crash_reports_router)
 app.include_router(admin_auth_router)
 app.include_router(admin_analytics_router)
 app.include_router(admin_kosts_router)

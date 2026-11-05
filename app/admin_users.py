@@ -24,6 +24,19 @@ class UserModeration(BaseModel):
     reason: str | None = Field(default=None, max_length=1000)
 
 
+class UserDetailUpdate(BaseModel):
+    name: str | None = None
+    no_hp: str | None = None
+    bio: str | None = None
+    role: Literal["user", "owner", "admin", "moderator", "developer"] | None = None
+    is_active: bool | None = None
+    verification_status: Literal["NONE", "PENDING", "APPROVED", "REVISION_REQUIRED", "REJECTED"] | None = None
+
+
+class UserResetPassword(BaseModel):
+    new_password: str = Field(min_length=6, max_length=128)
+
+
 def _unavailable() -> HTTPException:
     logger.warning("Supabase admin users query failed")
     return HTTPException(
@@ -153,3 +166,94 @@ def moderate_admin_user(
                 logger.error("Direct user update fallback failed: %s", e)
         raise _unavailable() from exc
     return {"updated": True}
+
+
+@router.patch("/{user_id}/details")
+def update_admin_user_details(
+    payload: UserDetailUpdate,
+    user_id: int = Path(ge=1),
+    context: AuthenticatedContext = Depends(get_admin_management_context),
+) -> dict[str, Any]:
+    """Update profile details for an owner or user by admin."""
+    update_data = payload.model_dump(exclude_none=True)
+    if not update_data:
+        raise HTTPException(status_code=400, detail="Tidak ada data yang diperbarui.")
+
+    try:
+        res = context.database.table("users").update(update_data).eq("id", user_id).execute()
+        if not res.data:
+            raise HTTPException(status_code=404, detail="Pengguna tidak ditemukan.")
+        return {"data": res.data[0], "message": "Profil pengguna berhasil diperbarui."}
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.error("Failed to update user details: %s", exc)
+        raise _unavailable() from exc
+
+
+@router.post("/{user_id}/reset-password")
+def reset_admin_user_password(
+    payload: UserResetPassword,
+    user_id: int = Path(ge=1),
+    context: AuthenticatedContext = Depends(get_admin_management_context),
+) -> dict[str, Any]:
+    """Reset password for a user or owner by admin."""
+    import bcrypt
+    try:
+        hashed = bcrypt.hashpw(payload.new_password.encode("utf-8"), bcrypt.gensalt()).decode("utf-8")
+        res = context.database.table("users").update({"password_hash": hashed}).eq("id", user_id).execute()
+        if not res.data:
+            raise HTTPException(status_code=404, detail="Pengguna tidak ditemukan.")
+        return {"success": True, "message": "Kata sandi pengguna berhasil direset."}
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.error("Failed to reset user password: %s", exc)
+        raise _unavailable() from exc
+
+
+@router.delete("/{user_id}")
+def delete_admin_user(
+    user_id: int = Path(ge=1),
+    context: AuthenticatedContext = Depends(get_admin_management_context),
+) -> dict[str, Any]:
+    """Delete a user or owner account."""
+    try:
+        # Check if user exists and cannot delete developer/superadmin
+        rows = context.database.table("users").select("id,email,role").eq("id", user_id).limit(1).execute().data or []
+        if not rows:
+            raise HTTPException(status_code=404, detail="Pengguna tidak ditemukan.")
+        target = rows[0]
+        if target.get("role") in {"developer", "super_admin"}:
+            raise HTTPException(status_code=403, detail="Akun Super Admin tidak boleh dihapus.")
+
+        # Clean up related records or cascade
+        try:
+            context.database.table("favorites").delete().eq("user_id", user_id).execute()
+        except Exception:
+            pass
+        try:
+            context.database.table("surveys").delete().eq("user_id", user_id).execute()
+        except Exception:
+            pass
+        try:
+            context.database.table("user_contracts").delete().eq("user_id", user_id).execute()
+        except Exception:
+            pass
+
+        # If owner, check if owned kosts exist
+        kosts = context.database.table("kosts").select("id").eq("owner_id", user_id).limit(1).execute().data or []
+        if kosts:
+            # Reassign kosts or reject deletion
+            raise HTTPException(
+                status_code=400,
+                detail="Pemilik ini masih memiliki properti kost aktif. Hapus atau pindahkan kost terlebih dahulu."
+            )
+
+        res = context.database.table("users").delete().eq("id", user_id).execute()
+        return {"success": True, "message": "Akun pengguna berhasil dihapus.", "deleted_id": user_id}
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.error("Failed to delete user: %s", exc)
+        raise _unavailable() from exc
