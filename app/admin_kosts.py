@@ -57,7 +57,7 @@ class AdminKostCreate(BaseModel):
     price_min: float | int = Field(default=0)
     price_max: float | int = Field(default=0)
     total_kamar: int = Field(default=1)
-    kamar_tersedia: int = Field(default=1)
+    kamar_tersedia: int | None = Field(default=1)
     facilities: list[str] = Field(default_factory=list)
     image_urls: list[str] = Field(default_factory=list)
     thumbnail_url: str | None = None
@@ -65,6 +65,26 @@ class AdminKostCreate(BaseModel):
     province: str | None = "Riau"
     status: str = "TERSEDIA"
     verification_status: str = "APPROVED"
+
+
+class AdminKostUpdate(BaseModel):
+    name: str | None = None
+    owner_id: int | None = None
+    address: str | None = None
+    description: str | None = None
+    no_whatsapp: str | None = None
+    gender_type: str | None = None
+    price_min: float | int | None = None
+    price_max: float | int | None = None
+    total_kamar: int | None = None
+    kamar_tersedia: int | None = None
+    facilities: list[str] | None = None
+    image_urls: list[str] | None = None
+    thumbnail_url: str | None = None
+    city: str | None = None
+    province: str | None = None
+    status: str | None = None
+    verification_status: str | None = None
 
 
 def _unavailable() -> HTTPException:
@@ -220,6 +240,29 @@ def update_admin_kost_status(
         )
 
     return {"updated": True}
+
+
+@router.patch("/{kost_id}")
+def update_admin_kost(
+    kost_id: str,
+    payload: AdminKostUpdate,
+    context: AuthenticatedContext = Depends(get_admin_context),
+) -> dict[str, Any]:
+    """Update kost listing details in PostgreSQL."""
+    data = {k: v for k, v in payload.model_dump().items() if v is not None}
+    if not data:
+        raise HTTPException(status_code=400, detail="Tidak ada perubahan data.")
+    try:
+        res = context.database.table("kosts").update(data).eq("id", kost_id).execute()
+        updated = res.data[0] if res.data else None
+        if not updated:
+            raise HTTPException(status_code=404, detail="Kost tidak ditemukan.")
+        return {"data": _enrich_kost(updated)}
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.error("Failed to update kost %s: %s", kost_id, exc)
+        raise _unavailable() from exc
 
 
 class AdminKostBulkVerifyRequest(BaseModel):
@@ -438,18 +481,35 @@ def _delete_kost_via_rpc(
             continue
 
         data = getattr(result, "data", None)
-        if not isinstance(data, dict):
-            last_reason = "RPC menjawab dengan bentuk yang tidak dikenal."
+        ids: list[int] = []
+        if isinstance(data, dict):
+            for value in data.get("ids") or []:
+                try:
+                    ids.append(int(value))
+                except (TypeError, ValueError):
+                    continue
+            return ids, None
+        elif isinstance(data, list):
+            for row in data:
+                if isinstance(row, dict):
+                    val = row.get("deleted_id") if "deleted_id" in row else row.get("id")
+                    if val is not None:
+                        try:
+                            ids.append(int(val))
+                        except (TypeError, ValueError):
+                            pass
+                elif isinstance(row, int):
+                    ids.append(row)
+                elif isinstance(row, str) and row.isdigit():
+                    ids.append(int(row))
+            if not ids and data:
+                last_reason = "RPC menjawab dengan bentuk yang tidak dikenal"
+                break
+            return ids, None
+        else:
+            last_reason = f"RPC menjawab tak terduga: {type(data)}"
             logger.warning("admin_delete_kosts RPC menjawab tak terduga: %r", data)
             break
-
-        ids: list[int] = []
-        for value in data.get("ids") or []:
-            try:
-                ids.append(int(value))
-            except (TypeError, ValueError):
-                continue
-        return ids, None
 
     return None, last_reason or "RPC tidak tersedia."
 
@@ -564,20 +624,34 @@ def delete_admin_kost(
         mode = "fallback"
 
     if not deleted_ids:
-        if mode == "fallback":
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail={
-                    "detail": (
-                        "Listing kost tidak dapat dihapus karena RLS menolak admin "
-                        "menghapus baris milik pengguna lain (pesan percakapan, "
-                        "percakapan, laporan). Jalankan migration "
-                        "20261025_admin_kost_delete.sql agar penghapusan berjalan atomik."
-                    ),
-                    "code": "KOST_DELETE_MIGRATION_REQUIRED",
-                },
-            )
-        raise HTTPException(status_code=404, detail="Kost not found.")
+        try:
+            existing = context.database.table("kosts").select("id").eq("id", kost_id).limit(1).execute()
+            if not existing.data:
+                raise HTTPException(status_code=404, detail="Kost tidak ditemukan atau sudah dihapus.")
+        except HTTPException:
+            raise
+        except Exception:
+            pass
+
+        try:
+            context.database.table("kosts").delete().eq("id", kost_id).execute()
+            deleted_ids = [kost_id]
+        except Exception:
+            pass
+
+        if not deleted_ids:
+            if mode == "fallback":
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail={
+                        "detail": (
+                            "Listing kost tidak dapat dihapus karena ada kendala pada relasi data. "
+                            f"Alasan: {fallback_reason or 'Gagal menghapus relasi'}"
+                        ),
+                        "code": "KOST_DELETE_MIGRATION_REQUIRED",
+                    },
+                )
+            raise HTTPException(status_code=404, detail="Kost not found.")
 
     record_activity(
         context,
