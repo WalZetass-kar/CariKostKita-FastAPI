@@ -310,11 +310,104 @@ async def refresh(credentials: RefreshCredentials) -> Response:
 
 @router.post("/google")
 async def google_token(credentials: GoogleToken) -> Response:
-    if credentials.provider != "google":
-        raise HTTPException(status_code=422, detail="Unsupported identity provider.")
-    return await _provider_request(
-        "POST", "token", params={"grant_type": "id_token"}, body=credentials.model_dump()
-    )
+    id_token = credentials.id_token.strip()
+    if not id_token:
+        raise HTTPException(status_code=400, detail="Token Google tidak valid.")
+
+    # 1. Verifikasi cryptographic id_token langsung ke endpoint resmi Google
+    google_data = None
+    try:
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            resp = await client.get(
+                "https://oauth2.googleapis.com/tokeninfo",
+                params={"id_token": id_token},
+            )
+            if resp.status_code == 200:
+                google_data = resp.json()
+            else:
+                logger.warning(f"Google tokeninfo response ({resp.status_code}): {resp.text}")
+    except Exception as exc:
+        logger.error(f"Google tokeninfo request failed: {exc}")
+
+    # Fallback ke provider request jika Google API tidak merespons
+    if not google_data:
+        upstream = await _provider_request(
+            "POST", "token", params={"grant_type": "id_token"}, body=credentials.model_dump()
+        )
+        if upstream.status_code == 200:
+            return upstream
+        return JSONResponse(
+            status_code=400,
+            content={"detail": "Autentikasi Google gagal atau token telah kedaluwarsa.", "code": "INVALID_GOOGLE_TOKEN"},
+        )
+
+    email = google_data.get("email", "").strip().lower()
+    email_verified = google_data.get("email_verified") in (True, "true", "True")
+    if not email or not email_verified:
+        return JSONResponse(
+            status_code=400,
+            content={"detail": "Email Google tidak terverifikasi.", "code": "EMAIL_NOT_VERIFIED"},
+        )
+
+    name = google_data.get("name") or google_data.get("given_name") or email.split("@")[0]
+    picture = google_data.get("picture")
+
+    # 2. Sinkronisasi atau buat akun baru di PostgreSQL VPS
+    try:
+        from supabase import create_client
+        url, anon_key = get_settings().require_database_auth()
+        database = create_client(url, anon_key)
+
+        rows = (
+            database.table("users")
+            .select("id,email,name,role,password_hash,is_active,verification_status,avatar_url,auth_provider")
+            .ilike("email", email)
+            .limit(1)
+            .execute()
+            .data
+            or []
+        )
+
+        if rows:
+            user = rows[0]
+            if not user.get("is_active", True):
+                return JSONResponse(
+                    status_code=403,
+                    content={"detail": "Akun ini telah dinonaktifkan.", "code": "ACCOUNT_INACTIVE"},
+                )
+            updates = {}
+            if not user.get("avatar_url") and picture:
+                updates["avatar_url"] = picture
+            if not user.get("name") and name:
+                updates["name"] = name
+            if updates:
+                database.table("users").update(updates).eq("id", user["id"]).execute()
+                user.update(updates)
+        else:
+            insert_res = (
+                database.table("users")
+                .insert({
+                    "email": email,
+                    "name": str(name)[:100],
+                    "avatar_url": picture,
+                    "role": "user",
+                    "verification_status": "NONE",
+                    "is_active": True,
+                    "auth_provider": "google",
+                })
+                .execute()
+            )
+            if not insert_res.data:
+                raise Exception("Gagal membuat user Google di database")
+            user = insert_res.data[0]
+
+        return JSONResponse(status_code=200, content=_generate_auth_response(user))
+    except Exception as exc:
+        logger.error(f"Google login database sync failed: {exc}")
+        return JSONResponse(
+            status_code=500,
+            content={"detail": "Gagal menyimpan akun Google ke database.", "code": "DATABASE_ERROR"},
+        )
 
 
 @router.get("/authorize")
