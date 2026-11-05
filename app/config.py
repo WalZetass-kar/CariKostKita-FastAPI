@@ -21,10 +21,7 @@ class Settings(BaseSettings):
         default="6281270008899", validation_alias="PUBLIC_CONTACT_WHATSAPP"
     )
     public_apk_url: str = Field(
-        default=(
-            "https://github.com/WalZetass-kar/CariKostKita/releases/download/v1.3.0/"
-            "CariKostKita-v1.3.0-release.apk"
-        ),
+        default="https://www.carikostkita.my.id/releases/CariKostKita-v1.3.1-release.apk",
         validation_alias="PUBLIC_APK_URL",
     )
     app_url: str = Field(
