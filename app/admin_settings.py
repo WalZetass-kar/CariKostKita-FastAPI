@@ -311,6 +311,9 @@ def public_realtime_credentials() -> dict[str, str]:
     key = (cfg.supabase_db_key or "").strip()
     if not url or not key:
         return {}
+    # Internal Docker networks (e.g. http://carikostkita_nginx) cannot be reached by public browsers over WebSockets
+    if "carikostkita_nginx" in url or "localhost" in url or not url.startswith("https://"):
+        return {}
     claims = _anon_key_claims()
     if not claims:
         return {}

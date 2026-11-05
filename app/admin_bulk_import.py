@@ -412,50 +412,54 @@ def parse_xlsx_bytes(content: bytes) -> list[dict[str, Any]]:
     if not HAS_OPENPYXL:
         raise ValueError("Library openpyxl tidak terpasang untuk membaca format XLSX.")
 
-    wb = openpyxl.load_workbook(io.BytesIO(content), data_only=True, read_only=True)
+    try:
+        wb = openpyxl.load_workbook(io.BytesIO(content), data_only=True, read_only=True)
+    except Exception as load_err:
+        err_msg = str(load_err).lower()
+        if "badzipfile" in err_msg or "zip" in err_msg or "not support the old .xls" in err_msg:
+            raise ValueError(
+                "Format file .xls (Excel 97-2003) tidak didukung. Harap simpan / ekspor ulang file Anda sebagai Excel Modern (.xlsx) atau .csv UTF-8."
+            )
+        raise ValueError(f"File Excel rusak atau tidak dapat dibuka: {load_err}")
 
-    # 1. Locate the correct data sheet (do NOT blindly assume wb.active)
-    sheet = None
-    # Priority A: Check if a sheet named "Data Kos" or "Data" exists
-    for s_name in ("Data Kos", "data kos", "Data", "data", "Kost", "kost", "Sheet1", "sheet1"):
-        if s_name in wb.sheetnames:
-            candidate = wb[s_name]
-            first_row = next(candidate.iter_rows(max_row=1, values_only=True), None)
-            if first_row and any(c is not None and str(c).strip() != "" for c in first_row):
-                sheet = candidate
-                break
+    # Scan all sheets and up to 10 rows per sheet to find the best header row
+    best_sheet = None
+    best_header_row_idx = 0
+    best_match_count = 0
 
-    # Priority B: Scan all sheets for the one having the most recognized headers
-    if not sheet:
-        best_match_count = 0
-        best_sheet = None
-        for s_name in wb.sheetnames:
-            s = wb[s_name]
-            first_row = next(s.iter_rows(max_row=1, values_only=True), None)
-            if not first_row:
+    for s_name in wb.sheetnames:
+        s = wb[s_name]
+        for r_i, r_vals in enumerate(s.iter_rows(max_row=10, values_only=True)):
+            if not r_vals:
                 continue
             matches = 0
-            for cell in first_row:
+            for cell in r_vals:
                 c_str = re.sub(r"\(.*?\)|\*|:", "", str(cell or "")).lower().strip()
                 if any(c_str == k or c_str in aliases for k, aliases in HEADER_ALIASES.items()):
                     matches += 1
             if matches > best_match_count:
                 best_match_count = matches
                 best_sheet = s
-        sheet = best_sheet or wb.active
+                best_header_row_idx = r_i
 
+    # If priority sheet exists and no sheet had strong matches, check priority sheet
+    if best_match_count < 2:
+        for s_name in ("Data Kos", "data kos", "Data", "data", "Kost", "kost", "Sheet1", "sheet1"):
+            if s_name in wb.sheetnames:
+                best_sheet = wb[s_name]
+                best_header_row_idx = 0
+                break
+
+    sheet = best_sheet or wb.active
     rows = list(sheet.iter_rows(values_only=True))
     wb.close()
 
     if not rows:
         return []
 
-    # Find first row that contains headers (skip any blank leading rows)
-    header_row_idx = 0
-    for r_i, r_vals in enumerate(rows):
-        if any(c is not None and str(c).strip() != "" for c in r_vals):
-            header_row_idx = r_i
-            break
+    header_row_idx = best_header_row_idx
+    if header_row_idx >= len(rows):
+        header_row_idx = 0
 
     raw_headers = [str(h).strip() if h is not None else "" for h in rows[header_row_idx]]
     col_map: dict[int, str] = {}
@@ -470,9 +474,10 @@ def parse_xlsx_bytes(content: bytes) -> list[dict[str, Any]]:
             col_map[idx] = matched_key
 
     # Positional fallback: if fewer than 3 headers matched but column count matches TEMPLATE_COLUMNS
-    if len(col_map) < 3 and len(raw_headers) >= len(TEMPLATE_COLUMNS):
+    if len(col_map) < 3 and len(raw_headers) >= 5:
         for idx, col in enumerate(TEMPLATE_COLUMNS):
-            col_map[idx] = col[0]
+            if idx < len(raw_headers):
+                col_map[idx] = col[0]
 
     # Extract any embedded drawing images directly from Excel cells
     embedded_images_by_row = extract_embedded_images_from_xlsx_bytes(content)
@@ -757,7 +762,8 @@ async def preview_bulk_import(
         try:
             if "," in b64_data:
                 b64_data = b64_data.split(",", 1)[1]
-            content = base64.b64decode(b64_data)
+            b64_clean = re.sub(r"\s+", "", str(b64_data))
+            content = base64.b64decode(b64_clean)
         except Exception:
             raise HTTPException(status_code=400, detail="Data base64 tidak valid.")
     else:
