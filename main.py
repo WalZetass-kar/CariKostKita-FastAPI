@@ -55,6 +55,7 @@ from app.admin_owner_verifications import router as admin_owner_verifications_ro
 from app.owner_kosts import router as owner_kosts_router
 from app.owner_stats import router as owner_stats_router
 from app.unread_messages import router as unread_messages_router
+from app.upload import router as upload_router
 
 logger = logging.getLogger("carikostkita_api")
 
@@ -130,6 +131,7 @@ app.include_router(admin_owner_verifications_router)
 app.include_router(owner_kosts_router)
 app.include_router(owner_stats_router)
 app.include_router(unread_messages_router)
+app.include_router(upload_router)
 app.include_router(contract_router)
 
 

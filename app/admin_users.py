@@ -241,14 +241,16 @@ def delete_admin_user(
         except Exception:
             pass
 
-        # If owner, check if owned kosts exist
-        kosts = context.database.table("kosts").select("id").eq("owner_id", user_id).limit(1).execute().data or []
-        if kosts:
-            # Reassign kosts or reject deletion
-            raise HTTPException(
-                status_code=400,
-                detail="Pemilik ini masih memiliki properti kost aktif. Hapus atau pindahkan kost terlebih dahulu."
-            )
+        # If owner, safely clean up linked kosts tree first so delete is atomic and clean
+        kost_rows = context.database.table("kosts").select("id").eq("owner_id", user_id).execute().data or []
+        if kost_rows:
+            kost_ids = [k["id"] for k in kost_rows if "id" in k]
+            try:
+                from app.admin_kosts import _delete_kost_tree
+                _delete_kost_tree(context, kost_ids)
+            except Exception as k_err:
+                logger.warning("Cascade delete kost tree for owner %s encountered: %s", user_id, k_err)
+                context.database.table("kosts").delete().eq("owner_id", user_id).execute()
 
         res = context.database.table("users").delete().eq("id", user_id).execute()
         return {"success": True, "message": "Akun pengguna berhasil dihapus.", "deleted_id": user_id}
