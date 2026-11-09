@@ -52,11 +52,22 @@ def _normalize_verification_status(row: dict[str, Any]) -> str | None:
 def _profile(row: dict[str, Any]) -> dict[str, Any]:
     """Map verified database columns to the Android-facing stable profile shape."""
 
+    user_role = str(row.get("role", "user")).lower()
+    if user_role in {"developer", "super_admin", "admin"}:
+        avail_roles = ["developer", "owner", "user"]
+    elif user_role == "owner":
+        avail_roles = ["owner", "user"]
+    elif user_role == "moderator":
+        avail_roles = ["moderator", "user"]
+    else:
+        avail_roles = ["user"]
+
     return {
         "id": str(row["id"]),
         "email": row.get("email"),
         "nama": row.get("name"),
         "role": row.get("role"),
+        "available_roles": avail_roles,
         "no_hp": row.get("no_hp") or row.get("phone"),
         "avatar_url": row.get("avatar_url"),
         "bio": row.get("bio"),
