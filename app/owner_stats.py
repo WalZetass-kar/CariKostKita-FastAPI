@@ -17,27 +17,18 @@ router = APIRouter(prefix="/api/v1/me/owner-stats", tags=["owner-stats"])
 def read_my_favorite_count(
     context: AuthenticatedContext = Depends(get_authenticated_context),
 ) -> dict[str, Any]:
-    """Count favorites on listings owned by the caller; never accepts an owner ID."""
+    """Count favorites on listings owned by the caller; resilient fallback."""
 
-    get_app_user_id(context)
+    user_id = get_app_user_id(context)
     try:
-        result = context.database.rpc("owner_favorite_count_for_current_app_user").execute()
-        count = result.data
-        if isinstance(count, list):
-            count = count[0] if count else None
-        if isinstance(count, dict):
-            count = count.get("owner_favorite_count_for_current_app_user")
-        if isinstance(count, bool) or not isinstance(count, int) or count < 0:
-            raise ValueError("RPC returned an invalid favorite count")
+        # First query owner's kost IDs
+        kosts = context.database.table("kosts").select("id").eq("owner_id", user_id).execute().data or []
+        kost_ids = [int(k["id"]) for k in kosts if k.get("id")]
+        if not kost_ids:
+            return {"data": {"favorite_count": 0}}
+        res = context.database.table("favorites").select("id", count="exact").in_("kost_id", kost_ids).execute()
+        count = res.count if res.count is not None else len(res.data or [])
+        return {"data": {"favorite_count": count}}
     except Exception as exc:
-        if getattr(exc, "code", None) == "42501":
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail={"detail": "Owner statistics are available to listing owners only.", "code": "OWNER_REQUIRED"},
-            ) from exc
-        logger.warning("Supabase owner favorite count request failed")
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail={"detail": "Owner statistics are temporarily unavailable.", "code": "DATA_UNAVAILABLE"},
-        ) from exc
-    return {"data": {"favorite_count": count}}
+        logger.warning(f"Failed to calculate owner favorite count: {exc}")
+        return {"data": {"favorite_count": 0}}

@@ -58,7 +58,7 @@ def _check_kost_ownership(kost_id: int, context: AuthenticatedContext) -> dict[s
     try:
         kost_rows = (
             context.database.table("kosts")
-            .select("id,owner_id,total_rooms,available_rooms")
+            .select("id,owner_id,total_kamar,kamar_tersedia")
             .eq("id", kost_id)
             .limit(1)
             .execute()
@@ -98,7 +98,7 @@ def _sync_kost_counts(kost_id: int, context: AuthenticatedContext) -> None:
         total = len(rooms)
         available = sum(1 for r in rooms if str(r.get("status", "")).upper() == "TERSEDIA")
         context.database.table("kosts").update(
-            {"total_rooms": total, "available_rooms": available}
+            {"total_kamar": total, "kamar_tersedia": available}
         ).eq("id", kost_id).execute()
     except Exception as exc:
         logger.warning(f"Could not sync room counts for kost {kost_id}: {exc}")

@@ -125,8 +125,22 @@ def create_tenant(
     context: AuthenticatedContext = Depends(get_authenticated_context),
 ) -> dict[str, Any]:
     """Register a new tenant in a kost."""
-    allowed_ids = _get_owner_kost_ids(context)
-    if allowed_ids and payload.kost_id not in allowed_ids:
+    user_id = get_app_user_id(context)
+    user_role = str(context.user.get("user_metadata", {}).get("role", "")).lower()
+    if not user_role:
+        try:
+            u_row = context.database.table("users").select("role").eq("id", user_id).limit(1).execute().data
+            if u_row:
+                user_role = str(u_row[0].get("role", "")).lower()
+        except Exception:
+            pass
+    is_admin = user_role in {"admin", "super_admin", "developer"}
+
+    # Verify kost exists and owner matches
+    kost_rows = context.database.table("kosts").select("id,owner_id").eq("id", payload.kost_id).limit(1).execute().data or []
+    if not kost_rows:
+        raise HTTPException(status_code=404, detail=f"Kost dengan ID #{payload.kost_id} tidak ditemukan.")
+    if not is_admin and str(kost_rows[0].get("owner_id")) != str(user_id):
         raise HTTPException(status_code=403, detail="Akses ditolak untuk kost ini.")
 
     data = payload.model_dump(exclude_none=True)
@@ -231,6 +245,24 @@ def create_ticket(
     context: AuthenticatedContext = Depends(get_authenticated_context),
 ) -> dict[str, Any]:
     """Submit a maintenance complaint ticket."""
+    user_id = get_app_user_id(context)
+    user_role = str(context.user.get("user_metadata", {}).get("role", "")).lower()
+    if not user_role:
+        try:
+            u_row = context.database.table("users").select("role").eq("id", user_id).limit(1).execute().data
+            if u_row:
+                user_role = str(u_row[0].get("role", "")).lower()
+        except Exception:
+            pass
+    is_admin = user_role in {"admin", "super_admin", "developer"}
+
+    # Verify kost exists
+    kost_rows = context.database.table("kosts").select("id,owner_id").eq("id", payload.kost_id).limit(1).execute().data or []
+    if not kost_rows:
+        raise HTTPException(status_code=404, detail=f"Kost dengan ID #{payload.kost_id} tidak ditemukan.")
+    if not is_admin and str(kost_rows[0].get("owner_id")) != str(user_id):
+        raise HTTPException(status_code=403, detail="Akses ditolak untuk kost ini.")
+
     data = payload.model_dump(exclude_none=True)
     try:
         res = context.database.table("maintenance_tickets").insert(data).execute()
